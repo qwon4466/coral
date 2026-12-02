@@ -1,0 +1,31 @@
+services:
+  archive:
+    build: .
+    environment:
+      ARCHIVE_DATA: /data
+      ARCHIVE_STATIC: /app/dist
+      ARCHIVE_REQUIRE_CF_ACCESS: "1"
+      ARCHIVE_MAX_FILE_MB: ${ARCHIVE_MAX_FILE_MB:-90}
+      CF_ACCESS_TEAM: ${CF_ACCESS_TEAM:?Set CF_ACCESS_TEAM in .env.cloudflare}
+      CF_ACCESS_AUD: ${CF_ACCESS_AUD:?Set CF_ACCESS_AUD in .env.cloudflare}
+      ARCHIVE_PUBLIC_HOSTNAME: ${ARCHIVE_PUBLIC_HOSTNAME:?Set ARCHIVE_PUBLIC_HOSTNAME in .env.cloudflare}
+      AI_PROVIDER: ${AI_PROVIDER:-none}
+      AI_MODEL: ${AI_MODEL:-}
+      OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4.1-mini}
+    volumes:
+      - archive_data:/data
+    restart: unless-stopped
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?Set TUNNEL_TOKEN in .env.cloudflare}
+    depends_on:
+      - archive
+    restart: unless-stopped
+
+volumes:
+  archive_data:

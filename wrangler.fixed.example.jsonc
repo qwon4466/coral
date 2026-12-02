@@ -1,0 +1,14 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "coral",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-11-29",
+  "workers_dev": true,
+  "vpc_services": [
+    {
+      "binding": "ARCHIVE_ORIGIN",
+      "service_id": "REPLACE_WITH_VPC_SERVICE_ID",
+      "remote": true
+    }
+  ]
+}

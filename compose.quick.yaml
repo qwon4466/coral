@@ -1,0 +1,30 @@
+services:
+  archive:
+    build: .
+    environment:
+      ARCHIVE_DATA: /data
+      ARCHIVE_STATIC: /app/dist
+      ARCHIVE_MAX_FILE_MB: 90
+      AI_PROVIDER: ${AI_PROVIDER:-none}
+      AI_MODEL: ${AI_MODEL:-}
+      OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4.1-mini}
+    volumes:
+      - archive_data:/data
+    restart: unless-stopped
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    command:
+      - tunnel
+      - --url
+      - http://archive:8765
+      - --allowed-mail
+      - ${QUICK_ALLOWED_EMAIL:?Set QUICK_ALLOWED_EMAIL in .env.quick}
+    depends_on:
+      - archive
+    restart: unless-stopped
+
+volumes:
+  archive_data:

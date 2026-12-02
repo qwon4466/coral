@@ -1,0 +1,23 @@
+services:
+  archive:
+    build: .
+    environment:
+      ARCHIVE_DATA: /data
+      ARCHIVE_STATIC: /app/dist
+      ARCHIVE_MAX_FILE_MB: 90
+      ARCHIVE_PROXY_SECRET: ${ARCHIVE_PROXY_SECRET:?Set ARCHIVE_PROXY_SECRET in .env.fixed}
+      AI_PROVIDER: ${AI_PROVIDER:-none}
+      AI_MODEL: ${AI_MODEL:-}
+      OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4.1-mini}
+      OPENAI_EMBEDDING_MODEL: ${OPENAI_EMBEDDING_MODEL:-text-embedding-3-small}
+      OLLAMA_EMBEDDING_MODEL: ${OLLAMA_EMBEDDING_MODEL:-embeddinggemma}
+    ports:
+      - "127.0.0.1:8765:8765"
+    volumes:
+      - archive_data:/data
+    restart: unless-stopped
+
+volumes:
+  archive_data:

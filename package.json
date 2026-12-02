@@ -1,0 +1,21 @@
+{
+  "name": "coral",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --configLoader native --host 127.0.0.1",
+    "build": "vite --configLoader native build",
+    "preview": "vite --configLoader native preview --host 127.0.0.1",
+    "test:worker": "node --test worker/*.test.js"
+  },
+  "dependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.3.0",
+    "vite": "^6.0.0",
+    "wrangler": "^4.169.0"
+  }
+}

@@ -1,0 +1,48 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { buildReefLayout } from './reefLayout.js'
+
+test('each category becomes a reef and every document becomes a selectable branch', () => {
+  const graph = {
+    nodes: [
+      { id: 'topic:design', type: 'topic', label: '디자인' },
+      { id: 'topic:school', type: 'topic', label: '학교' },
+      { id: 'doc:1', type: 'document', label: '브랜드 사례' },
+      { id: 'doc:2', type: 'document', label: '과제' },
+      { id: 'doc:3', type: 'document', label: '태그 없는 메모' },
+    ],
+    edges: [
+      { from: 'doc:1', to: 'topic:design' },
+      { from: 'doc:2', to: 'topic:school' },
+    ],
+  }
+  const layout = buildReefLayout(graph)
+  assert.equal(layout.reefs.length, 3)
+  assert.equal(layout.documentCount, 3)
+  assert.deepEqual(new Set(layout.reefs.find(reef => reef.node.label === '학교').branches.map(branch => branch.node.id)), new Set(['doc:2']))
+  assert.deepEqual(layout.reefs.find(reef => reef.node.label === '미분류').branches.map(branch => branch.node.id), ['doc:3'])
+  assert.equal(buildReefLayout(graph, '디자인').reefs.length, 1)
+})
+
+test('reef growth, colonies, relation endpoints and spacing follow real graph changes', () => {
+  const docs = Array.from({ length: 26 }, (_, index) => ({ id: `doc:${index + 1}`, document_id: index + 1,
+    type: 'document', label: `문서 ${index + 1}`, category: index < 18 ? '학업' : '작업',
+    topics: [index % 2 ? '과제' : '논문', '중복 태그'] }))
+  const graph = { nodes: [{ id: 'topic:학업', type: 'topic', label: '학업' },
+    { id: 'topic:작업', type: 'topic', label: '작업' }, ...docs],
+  edges: [...docs.flatMap(doc => [{ from: doc.id, to: `topic:${doc.category}`, type: 'membership' },
+    { from: doc.id, to: `topic:${doc.category}`, type: 'membership' }]),
+    { from: 'doc:1', to: 'doc:25', type: 'relation', score: .78, common: ['보고서'] }] }
+  const layout = buildReefLayout(graph)
+  assert.equal(layout.documentCount, 26)
+  assert.equal(layout.reefs[0].branches.length, 18)
+  assert.equal(layout.reefs[0].colonies.length, 2)
+  assert.ok(layout.reefs[0].baseX !== layout.reefs[1].baseX || layout.reefs[0].baseY !== layout.reefs[1].baseY)
+  assert.equal(layout.zones.length, 2)
+  assert.equal(layout.relations.length, 1)
+  assert.equal(layout.relations[0].fromBranch.node.id, 'doc:1')
+  const afterDelete = buildReefLayout({ ...graph, nodes: graph.nodes.filter(node => node.id !== 'doc:1'),
+    edges: graph.edges.filter(edge => edge.from !== 'doc:1') })
+  assert.equal(afterDelete.documentCount, 25)
+  assert.equal(afterDelete.relations.length, 0)
+})
