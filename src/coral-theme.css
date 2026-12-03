@@ -77,3 +77,17 @@ body { background: #07364d; }
 .toast { background: #0c6577; }
 @media (max-width: 850px) { .brand-mark { font-size: 24px; } }
 @media (max-width: 600px) { .sidebar { background: #fff9ed; } .library-toolbar { align-items: stretch; flex-direction: column; } .library-view-switch { align-self: flex-start; } .home-intro::after { right: -10px; bottom: -15px; font-size: 115px; opacity: .32; } }
+.app-shell{position:relative;isolation:isolate;background:linear-gradient(180deg,#1d6b83 0%,#0b526b 38%,#063249 100%)}
+.sidebar,.main-area{position:relative;z-index:1}
+.ocean-atmosphere{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:0;background:radial-gradient(ellipse 48% 62% at 68% -18%,#b7e3e52e,transparent 72%),linear-gradient(105deg,transparent 35%,#d8f3ed0c 44%,transparent 50%,#d8f3ed08 59%,transparent 66%)}
+.ocean-particles{position:absolute;inset:0;opacity:.38;background-image:radial-gradient(circle,#d3f5ea9a 0 .7px,transparent 1px),radial-gradient(circle,#e5f2d67a 0 .8px,transparent 1.2px);background-size:113px 127px,171px 193px;background-position:22px 29px,81px 64px}
+.ocean-bubble{position:absolute;bottom:-30px;left:var(--bubble-x);width:var(--bubble-size);height:var(--bubble-size);border:1px solid #c8f3e980;border-radius:50%;background:radial-gradient(circle at 30% 25%,#f6fffa88,transparent 45%);box-shadow:inset -2px -2px 4px #a0d5d426;opacity:0;will-change:transform,opacity;animation:ocean-rise var(--bubble-duration) linear var(--bubble-delay) infinite}
+.ocean-bubble i{display:block;width:100%;height:100%;animation:ocean-sway 3.7s ease-in-out infinite alternate}
+.ocean-motion-paused .ocean-bubble{animation-play-state:paused;opacity:0}
+.ocean-motion-paused .ocean-bubble i{animation-play-state:paused}
+@keyframes ocean-rise{0%{transform:translate3d(0,0,0);opacity:0}12%{opacity:.38}78%{opacity:.3}100%{transform:translate3d(var(--bubble-drift),-110vh,0);opacity:0}}
+@keyframes ocean-sway{from{transform:translateX(-7px)}to{transform:translateX(7px)}}
+.ocean-setting{margin-top:20px;min-height:0}
+.ocean-setting label{display:flex;align-items:center;gap:9px;font-size:12px;color:#1a5e6d}
+.ocean-setting input{accent-color:#0b7081}
+@media(prefers-reduced-motion:reduce){.ocean-bubble,.ocean-bubble i{animation:none!important;display:none}}
