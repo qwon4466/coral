@@ -2,6 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { buildReefLayout } from './reefLayout.js'
 import AnalysisPanel from './AnalysisPanel.jsx'
 import MergePanel from './MergePanel.jsx'
+import ReefTabs from './ReefTabs.jsx'
+import { initialReefTabs, restoreReefTabs, openReefTab, updateReefTab, closeReefTab,
+  reorderReefTab, closeOtherReefTabs, closeRightReefTabs } from './reefTabs.js'
 
 const short = label => label?.length > 17 ? `${label.slice(0, 16)}…` : label
 
@@ -22,21 +25,32 @@ function Fish({ edge, moving, active, onSelect, onHover }) {
   </g>
 }
 
-function Reef2D({ layout, focusId, selectedDocumentId, selectedReefId, onDocument, onReef, onFish, animationsOn }) {
+function Reef2D({ layout, tabId, camera, onCameraChange, focusId, selectedDocumentId, selectedReefId,
+  onDocument, onReef, onReefContext, onFish, animationsOn }) {
   const initial = () => ({ x: layout.bounds.minX - 40, y: layout.bounds.minY - 35,
     w: layout.bounds.maxX - layout.bounds.minX + 80, h: layout.bounds.maxY - layout.bounds.minY + 80 })
-  const [view, setView] = useState(initial)
+  const [view, setView] = useState(() => camera || initial())
   const [hovered, setHovered] = useState(null)
   const [visible, setVisible] = useState(true)
   const [reducedMotion, setReducedMotion] = useState(false)
-  const interacted = useRef(false), drag = useRef(null), surface = useRef(null), intersects = useRef(true)
-  useEffect(() => { if (!interacted.current) setView(initial()) }, [layout.bounds.minX, layout.bounds.maxX, layout.bounds.minY, layout.bounds.maxY])
+  const interacted = useRef(!!camera), drag = useRef(null), surface = useRef(null), intersects = useRef(true)
+  const viewRef = useRef(view)
+  const updateView = next => {
+    const value = typeof next === 'function' ? next(viewRef.current) : next
+    viewRef.current = value; setView(value); onCameraChange(value)
+  }
+  useEffect(() => {
+    const next = camera || initial()
+    interacted.current = !!camera; viewRef.current = next; setView(next)
+  }, [tabId])
+  useEffect(() => { if (!interacted.current) updateView(initial()) }, [layout.bounds.minX, layout.bounds.maxX, layout.bounds.minY, layout.bounds.maxY])
   useEffect(() => {
     if (!focusId) return
     const reef = layout.reefs.find(item => item.node.id === focusId || item.branches.some(branch => branch.node.id === focusId))
     if (!reef) return
     const branch = reef.branches.find(item => item.node.id === focusId)
-    setView(current => ({ ...current, x: (branch?.x ?? reef.baseX) - current.w / 2,
+    interacted.current = true
+    updateView(current => ({ ...current, x: (branch?.x ?? reef.baseX) - current.w / 2,
       y: (branch?.y ?? reef.baseY) - current.h / 2 }))
   }, [focusId, layout])
   useEffect(() => {
@@ -49,7 +63,7 @@ function Reef2D({ layout, focusId, selectedDocumentId, selectedReefId, onDocumen
     changed(); media.addEventListener('change', changed)
     return () => { observer.disconnect(); document.removeEventListener('visibilitychange', visibility); media.removeEventListener('change', changed) }
   }, [])
-  const zoom = factor => { interacted.current = true; setView(current => {
+  const zoom = factor => { interacted.current = true; updateView(current => {
     const w = Math.max(185, Math.min(Math.max(layout.width * 2, 1500), current.w * factor))
     const h = current.h * w / current.w
     return { x: current.x + (current.w - w) / 2, y: current.y + (current.h - h) / 2, w, h }
@@ -62,8 +76,8 @@ function Reef2D({ layout, focusId, selectedDocumentId, selectedReefId, onDocumen
   const moving = animationsOn && visible && !reducedMotion
   return <div className="map-surface map-2d" ref={surface}>
     <svg viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`} aria-label="카테고리 산호초, 세부 주제 군체와 문서 가지를 탐색하는 지도"
-      onPointerDown={event => { drag.current = { x: event.clientX, y: event.clientY, view }; event.currentTarget.setPointerCapture(event.pointerId) }}
-      onPointerMove={event => { if (!drag.current) return; interacted.current = true; const rect = event.currentTarget.getBoundingClientRect(); setView({ ...drag.current.view,
+      onPointerDown={event => { drag.current = { x: event.clientX, y: event.clientY, view: viewRef.current }; event.currentTarget.setPointerCapture(event.pointerId) }}
+      onPointerMove={event => { if (!drag.current) return; interacted.current = true; const rect = event.currentTarget.getBoundingClientRect(); updateView({ ...drag.current.view,
         x: drag.current.view.x - (event.clientX - drag.current.x) * drag.current.view.w / rect.width,
         y: drag.current.view.y - (event.clientY - drag.current.y) * drag.current.view.h / rect.height }) }}
       onPointerUp={() => { drag.current = null }} onPointerCancel={() => { drag.current = null }}
@@ -84,7 +98,7 @@ function Reef2D({ layout, focusId, selectedDocumentId, selectedReefId, onDocumen
             {(reef.branches.length <= 12 || selectedKey === branch.node.id) && <text className="coral-doc-label" x={branch.x} y={branch.y - 18} textAnchor="middle">{short(branch.node.label)}</text>}<title>{branch.node.label}</title>
           </g>)}
         </g>)}
-        <g className="coral-topic" role="button" tabIndex="0" aria-label={`${reef.node.label} 산호초, 문서 ${reef.branches.length}개`} onPointerDown={event => event.stopPropagation()} onClick={() => onReef(reef.node.id)} onKeyDown={event => keySelect(event, () => onReef(reef.node.id))}>
+        <g className="coral-topic" role="button" tabIndex="0" aria-label={`${reef.node.label} 산호초, 문서 ${reef.branches.length}개`} onPointerDown={event => event.stopPropagation()} onClick={event => onReef(reef.node.id, event)} onContextMenu={event => { event.preventDefault(); event.stopPropagation(); onReefContext(reef.node.id, event) }} onKeyDown={event => keySelect(event, () => onReef(reef.node.id, event))}>
           <circle cx={reef.baseX} cy={reef.baseY - 48} r={18 + reef.growth * 9} fill={reef.color} stroke="#fff8ea" strokeWidth="3" /><text className="coral-topic-label" x={reef.baseX} y={reef.baseY + 47} textAnchor="middle">{reef.node.label} · {reef.branches.length}</text><title>{reef.node.label} 산호초</title>
         </g>
       </g>)}
@@ -92,44 +106,130 @@ function Reef2D({ layout, focusId, selectedDocumentId, selectedReefId, onDocumen
     </svg>
     {hovered && <div className="fish-tooltip"><strong>{hovered.fromBranch.node.label} ↔ {hovered.toBranch.node.label}</strong><span>{hovered.common?.join(', ')}</span><small>{hovered.reason}</small></div>}
     <div className="map-hint map-hint-2d">드래그로 이동 · 휠로 확대 · 가지를 눌러 분석</div>
-    <div className="map-zoom"><button onClick={() => zoom(.8)} aria-label="확대">+</button><button onClick={() => zoom(1.25)} aria-label="축소">−</button><button onClick={() => { interacted.current = false; setView(initial()) }} aria-label="전체 보기">⌂</button></div>
+    <div className="map-zoom"><button onClick={() => zoom(.8)} aria-label="확대">+</button><button onClick={() => zoom(1.25)} aria-label="축소">−</button><button onClick={() => { interacted.current = false; updateView(initial()) }} aria-label="전체 보기">⌂</button></div>
   </div>
 }
 
 export default function CoralMap({ graph, activeTopic = '', focusId, selectedDocumentId, onSelectDocument, onCloseSelection, onFilterTopic, onChanged, request, notify }) {
-  const [selectedReefId, setSelectedReefId] = useState(null)
+  const [tabState, setTabState] = useState(() => {
+    try { return restoreReefTabs(localStorage.getItem('coral.reef-tabs.v1')) } catch { return initialReefTabs() }
+  })
+  const latestTabs = useRef(tabState)
+  latestTabs.current = tabState
   const [animationsOn, setAnimationsOn] = useState(true)
   const [explorerOpen, setExplorerOpen] = useState(false)
-  const [panelWidth, setPanelWidth] = useState(35)
-  const [expanded, setExpanded] = useState(false)
+  const [reefContext, setReefContext] = useState(null)
   const [savedAnchors, setSavedAnchors] = useState(() => {
     try { return JSON.parse(localStorage.getItem('coral.reef-anchors.v1') || '{}') } catch { return {} }
   })
   const layoutRef = useRef(null)
-  const layout = useMemo(() => buildReefLayout(graph, activeTopic, savedAnchors), [graph, activeTopic, savedAnchors])
+  const activeTab = tabState.tabs.find(tab => tab.id === tabState.activeId) || tabState.tabs[0]
+  const fullLayout = useMemo(() => buildReefLayout(graph, '', savedAnchors), [graph, savedAnchors])
+  const layout = useMemo(() => buildReefLayout(graph, activeTab.scope, savedAnchors), [graph, activeTab.scope, savedAnchors])
+  const shownLayout = useMemo(() => {
+    const query = activeTab.search.trim().toLocaleLowerCase()
+    if (!query) return layout
+    const ids = layout.reefs.filter(reef => [reef.node.label, reef.node.primary_category,
+      ...reef.branches.map(branch => branch.node.label)].some(value => String(value || '').toLocaleLowerCase().includes(query)))
+      .map(reef => reef.node.id)
+    return buildReefLayout(graph, { kind: 'custom', reefIds: ids }, savedAnchors)
+  }, [layout, activeTab.search, graph, savedAnchors])
   useEffect(() => {
-    if (JSON.stringify(savedAnchors) === JSON.stringify(layout.anchors)) return
-    setSavedAnchors(layout.anchors)
-    try { localStorage.setItem('coral.reef-anchors.v1', JSON.stringify(layout.anchors)) } catch { /* Browsers may disable local storage. */ }
-  }, [layout.anchors, savedAnchors])
-  const selectDocument = useCallback(id => { if (activeTopic && !layout.reefs.some(item => item.branches.some(branch => branch.node.document_id === id))) onFilterTopic(''); setSelectedReefId(null); onSelectDocument(id) }, [activeTopic, layout, onFilterTopic, onSelectDocument])
-  const selectReef = useCallback(id => { onCloseSelection(); setSelectedReefId(id); setExplorerOpen(false) }, [onCloseSelection])
-  const fishSelect = useCallback(edge => {
+    if (JSON.stringify(savedAnchors) === JSON.stringify(fullLayout.anchors)) return
+    setSavedAnchors(fullLayout.anchors)
+    try { localStorage.setItem('coral.reef-anchors.v1', JSON.stringify(fullLayout.anchors)) } catch { /* Storage may be disabled. */ }
+  }, [fullLayout.anchors, savedAnchors])
+  useEffect(() => {
+    const timer = setTimeout(() => { try { localStorage.setItem('coral.reef-tabs.v1', JSON.stringify(tabState)) } catch { /* Storage may be disabled. */ } }, 250)
+    return () => clearTimeout(timer)
+  }, [tabState])
+  useEffect(() => () => { try { localStorage.setItem('coral.reef-tabs.v1', JSON.stringify(latestTabs.current)) } catch { /* Storage may be disabled. */ } }, [])
+  useEffect(() => {
+    if (!activeTopic) return
+    setTabState(previous => openReefTab(previous, { kind: 'primary', value: activeTopic }, activeTopic))
+  }, [activeTopic])
+  useEffect(() => {
+    if (!focusId || !selectedDocumentId) return
+    setTabState(previous => {
+      const current = previous.tabs.find(tab => tab.id === previous.activeId)
+      const visible = buildReefLayout(graph, current.scope, savedAnchors).reefs.some(reef => reef.branches.some(branch => branch.node.document_id === selectedDocumentId))
+      const next = visible ? previous : openReefTab(previous, { kind: 'all' }, '전체 산호초')
+      return updateReefTab(next, next.activeId, { selectedDocumentId, selectedReefId: null, analysisTab: 'summary' })
+    })
+  }, [focusId, selectedDocumentId])
+  useEffect(() => {
+    if (!reefContext) return
+    const close = () => setReefContext(null)
+    document.addEventListener('pointerdown', close)
+    return () => document.removeEventListener('pointerdown', close)
+  }, [reefContext])
+  const syncSelection = tab => {
+    if (tab?.selectedDocumentId) onSelectDocument(tab.selectedDocumentId, false)
+    else onCloseSelection()
+  }
+  const activate = id => {
+    const tab = tabState.tabs.find(item => item.id === id)
+    if (!tab) return
+    setTabState(previous => ({ ...previous, activeId: id }))
+    syncSelection(tab); setExplorerOpen(false)
+  }
+  const openTab = (scope, name, customId) => {
+    const next = openReefTab(tabState, scope, name, customId)
+    setTabState(next)
+    syncSelection(next.tabs.find(tab => tab.id === next.activeId)); setExplorerOpen(false)
+  }
+  const closeTab = id => {
+    const next = closeReefTab(tabState, id)
+    setTabState(next); syncSelection(next.tabs.find(tab => tab.id === next.activeId))
+  }
+  const closeOthers = id => {
+    const next = closeOtherReefTabs(tabState, id)
+    setTabState(next); syncSelection(next.tabs.find(tab => tab.id === next.activeId))
+  }
+  const closeRight = id => {
+    const next = closeRightReefTabs(tabState, id)
+    setTabState(next); syncSelection(next.tabs.find(tab => tab.id === next.activeId))
+  }
+  const updateActive = useCallback(patch => setTabState(previous => updateReefTab(previous, previous.activeId, patch)), [])
+  const selectDocument = id => {
+    const visible = shownLayout.reefs.some(reef => reef.branches.some(branch => branch.node.document_id === id))
+    setTabState(previous => {
+      const next = visible ? previous : openReefTab(previous, { kind: 'all' }, '전체 산호초')
+      return updateReefTab(next, next.activeId, { selectedDocumentId: id, selectedReefId: null, analysisTab: 'summary' })
+    })
+    onSelectDocument(id, false); setExplorerOpen(false)
+  }
+  const selectReef = (id, event) => {
+    if (event?.ctrlKey || event?.metaKey) { const reef = fullLayout.reefs.find(item => item.node.id === id); openTab({ kind: 'reef', value: id }, reef?.node.label || '산호초'); return }
+    updateActive({ selectedDocumentId: null, selectedReefId: id })
+    onCloseSelection(); setExplorerOpen(false)
+  }
+  const fishSelect = edge => {
     const from = edge.fromBranch.node.document_id, to = edge.toBranch.node.document_id
-    selectDocument(selectedDocumentId === from ? to : from)
-  }, [selectDocument, selectedDocumentId])
-  const reef = layout.reefs.find(item => item.node.id === selectedReefId)
-  const selectedNode = layout.reefs.flatMap(item => item.branches.map(branch => branch.node)).find(node => node.document_id === selectedDocumentId)
-  const categories = ['학업', '작업', '개인', '기타']
-  const close = () => { onCloseSelection(); setSelectedReefId(null); setExpanded(false) }
+    selectDocument(activeTab.selectedDocumentId === from ? to : from)
+  }
+  const reef = shownLayout.reefs.find(item => item.node.id === activeTab.selectedReefId)
+  const currentDocumentId = activeTab.selectedDocumentId || (focusId ? selectedDocumentId : null)
+  const selectedNode = shownLayout.reefs.flatMap(item => item.branches.map(branch => branch.node)).find(node => node.document_id === currentDocumentId)
+  const categories = [...new Set(['학업', '작업', '개인', '기타', ...fullLayout.zones.map(zone => zone.primary)])]
+  const close = () => { updateActive({ selectedDocumentId: null, selectedReefId: null, expanded: false }); onCloseSelection() }
   const resize = event => {
     const rect = layoutRef.current?.getBoundingClientRect()
-    if (rect) setPanelWidth(Math.max(25, Math.min(70, (rect.right - event.clientX) / rect.width * 100)))
+    if (rect) updateActive({ panelWidth: Math.max(25, Math.min(70, (rect.right - event.clientX) / rect.width * 100)), expanded: false })
   }
-  return <div ref={layoutRef} style={{ '--panel-width': `${panelWidth}%` }} className={`atlas-layout coral-layout ${selectedDocumentId || reef ? 'has-analysis' : ''} ${expanded ? 'expanded' : ''}`}><div className="atlas-main">
-    <div className="atlas-toolbar"><div><span className="live-dot" /> {layout.reefs.length}개 산호초 · {layout.documentCount}개 문서</div><div className="coral-toolbar-actions"><button className="secondary small" onClick={() => setExplorerOpen(value => !value)} aria-expanded={explorerOpen}>산호초 목록</button><button className="secondary small" onClick={() => setAnimationsOn(value => !value)} aria-pressed={animationsOn}>물고기 유영 {animationsOn ? '켜짐' : '꺼짐'}</button></div></div>
-    {layout.reefs.length ? <Reef2D layout={layout} focusId={focusId} selectedDocumentId={selectedDocumentId} selectedReefId={selectedReefId} onDocument={selectDocument} onReef={selectReef} onFish={fishSelect} animationsOn={animationsOn} /> : <div className="map-empty"><div className="empty-coral">🪸</div><h3>아직 자라난 산호초가 없어요</h3><p>첫 자료를 저장하면 카테고리 산호초에서 문서 가지가 자라납니다.</p></div>}
-    {explorerOpen && <div className="coral-explorer-popover"><strong>산호초 목록</strong>{layout.reefs.map(item => <button key={item.node.id} onClick={() => selectReef(item.node.id)}><span className="topic-mini" style={{ background: item.color }} />{item.node.primary_category && item.node.primary_category !== item.node.label ? `${item.node.primary_category} / ` : ''}{item.node.label}<em>{item.branches.length}</em></button>)}{activeTopic && <button onClick={() => onFilterTopic('')}>전체 산호초 보기</button>}</div>}
-    <div className="atlas-footer"><span>영역은 사용 목적 · 산호초는 과목/프로젝트 · 군체는 문서 유형 · 가지는 문서 · 물고기는 확인된 연관 관계</span></div>
-  </div>{(selectedDocumentId || reef) && <><div className="coral-resizer" role="separator" aria-label="산호초와 분석 패널 크기 조절" aria-orientation="vertical" tabIndex="0" onPointerDown={event => { event.currentTarget.setPointerCapture(event.pointerId); resize(event) }} onPointerMove={event => { if (event.currentTarget.hasPointerCapture(event.pointerId)) resize(event) }} onKeyDown={event => { if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') { event.preventDefault(); setPanelWidth(value => Math.max(25, Math.min(70, value + (event.key === 'ArrowLeft' ? 5 : -5)))) } }} /><aside className="atlas-aside coral-aside">{selectedDocumentId ? <AnalysisPanel id={selectedDocumentId} fallback={selectedNode} categories={categories} request={request} onClose={close} onRelated={selectDocument} onChanged={onChanged} notify={notify} expanded={expanded} onToggleExpand={() => setExpanded(value => !value)} /> : <MergePanel reef={reef} request={request} onClose={close} onSaved={id => { onChanged(); selectDocument(id) }} notify={notify} />}</aside></>}</div>
+  const openReefContext = (id, event) => setReefContext({ id, x: event.clientX, y: event.clientY })
+  return <>
+    <ReefTabs state={tabState} reefs={fullLayout.reefs} zones={fullLayout.zones} onActivate={activate} onOpen={openTab} onClose={closeTab}
+      onReorder={(from, to) => setTabState(previous => reorderReefTab(previous, from, to))}
+      onRename={(id, name) => setTabState(previous => updateReefTab(previous, id, { name }))}
+      onPin={id => setTabState(previous => { const tab = previous.tabs.find(item => item.id === id); return updateReefTab(previous, id, { pinned: !tab?.pinned }) })}
+      onCloseOthers={closeOthers} onCloseRight={closeRight} />
+    <div ref={layoutRef} style={{ '--panel-width': `${activeTab.panelWidth}%` }} className={`atlas-layout coral-layout ${currentDocumentId || reef ? 'has-analysis' : ''} ${activeTab.expanded ? 'expanded' : ''}`}><div className="atlas-main">
+      <div className="atlas-toolbar"><div><span className="live-dot" /> {shownLayout.reefs.length}개 산호초 · {shownLayout.documentCount}개 문서</div><div className="coral-toolbar-actions"><input className="reef-tab-search" aria-label="현재 탭 산호초 검색" placeholder="이 탭에서 찾기" value={activeTab.search} onChange={event => updateActive({ search: event.target.value })} /><button className="secondary small" onClick={() => setExplorerOpen(value => !value)} aria-expanded={explorerOpen}>산호초 목록</button><button className="secondary small" onClick={() => setAnimationsOn(value => !value)} aria-pressed={animationsOn}>물고기 유영 {animationsOn ? '켜짐' : '꺼짐'}</button></div></div>
+      {shownLayout.reefs.length ? <Reef2D layout={shownLayout} tabId={activeTab.id} camera={activeTab.camera} onCameraChange={camera => updateActive({ camera })} focusId={focusId} selectedDocumentId={currentDocumentId} selectedReefId={activeTab.selectedReefId} onDocument={selectDocument} onReef={selectReef} onReefContext={openReefContext} onFish={fishSelect} animationsOn={animationsOn} /> : <div className="map-empty"><div className="empty-coral">🪸</div><h3>표시할 산호초가 없어요</h3><p>탭의 보기 조건이나 검색어를 확인해 주세요.</p></div>}
+      {explorerOpen && <div className="coral-explorer-popover"><strong>산호초 목록</strong>{shownLayout.reefs.map(item => <button key={item.node.id} onClick={() => selectReef(item.node.id)}><span className="topic-mini" style={{ background: item.color }} />{item.node.primary_category && item.node.primary_category !== item.node.label ? `${item.node.primary_category} / ` : ''}{item.node.label}<em>{item.branches.length}</em></button>)}<button onClick={() => openTab({ kind: 'all' }, '전체 산호초')}>전체 산호초 보기</button></div>}
+      <div className="atlas-footer"><span>영역은 사용 목적 · 산호초는 과목/프로젝트 · 군체는 문서 유형 · 가지는 문서 · 물고기는 확인된 연관 관계</span></div>
+    </div>{(currentDocumentId || reef) && <><div className="coral-resizer" role="separator" aria-label="산호초와 분석 패널 크기 조절" aria-orientation="vertical" tabIndex="0" onPointerDown={event => { event.currentTarget.setPointerCapture(event.pointerId); resize(event) }} onPointerMove={event => { if (event.currentTarget.hasPointerCapture(event.pointerId)) resize(event) }} onKeyDown={event => { if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') { event.preventDefault(); updateActive({ panelWidth: Math.max(25, Math.min(70, activeTab.panelWidth + (event.key === 'ArrowLeft' ? 5 : -5))), expanded: false }) } }} /><aside className="atlas-aside coral-aside">{currentDocumentId ? <AnalysisPanel id={currentDocumentId} fallback={selectedNode} categories={categories} request={request} onClose={close} onRelated={selectDocument} onChanged={onChanged} notify={notify} activeTab={activeTab.analysisTab} onTabChange={analysisTab => updateActive({ analysisTab })} expanded={activeTab.expanded} onToggleExpand={() => updateActive({ expanded: !activeTab.expanded })} /> : <MergePanel reef={reef} request={request} onClose={close} onOpenTab={() => openTab({ kind: 'reef', value: reef.node.id }, reef.node.label)} onSaved={id => { onChanged(); selectDocument(id) }} notify={notify} />}</aside></>}</div>
+    {reefContext && <div className="reef-context-menu" style={{ left: reefContext.x, top: reefContext.y }} onPointerDown={event => event.stopPropagation()}><button onClick={() => { const target = fullLayout.reefs.find(item => item.node.id === reefContext.id); openTab({ kind: 'reef', value: reefContext.id }, target?.node.label || '산호초'); setReefContext(null) }}>새 탭으로 열기</button><button onClick={() => { selectReef(reefContext.id); setReefContext(null) }}>산호초 정보 보기</button></div>}
+  </>
 }

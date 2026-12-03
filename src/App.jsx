@@ -182,7 +182,7 @@ export default function App() {
     }, 280)
     return () => clearTimeout(timerId)
   }, [query, page, asking, notify])
-  const selectMapDocument = useCallback(id => { setSelectedDocumentId(id); setFocusId(`doc:${id}`) }, [])
+  const selectMapDocument = useCallback((id, focus = true) => { setSelectedDocumentId(id); setFocusId(focus ? `doc:${id}` : '') }, [])
   const openDocumentOnMap = useCallback(id => { selectMapDocument(id); setPage('map') }, [selectMapDocument])
   const closeMapSelection = useCallback(() => { setSelectedDocumentId(null); setFocusId('') }, [])
   const openTopic = tag => { setFilterTag(tag); setLibraryView('reef'); setPage('library') }

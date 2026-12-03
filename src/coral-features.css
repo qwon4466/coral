@@ -136,3 +136,28 @@
 .word-row>div{height:10px}
 .analysis-management-actions{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0}
 @media(max-width:850px){.coral-layout.expanded{grid-template-columns:minmax(0,1fr)}.analysis-header h3{-webkit-line-clamp:3;line-clamp:3}}
+.reef-tabs-shell{position:relative;z-index:3;margin:0 0 8px}
+.reef-tab-bar{display:flex;align-items:end;gap:4px;min-height:39px;overflow-x:auto;scrollbar-width:thin}
+.reef-tab{height:36px;max-width:210px;min-width:105px;display:flex;align-items:center;border:1px solid #b6d1d0a8;border-bottom:0;border-radius:9px 9px 0 0;background:#15576dc9;color:#d7efea;flex:none}
+.reef-tab.active{background:#fffaf0;color:#14576a;border-color:#fffaf0}
+.reef-tab>button[role=tab]{border:0;background:none;color:inherit;min-width:0;flex:1;text-align:left;padding:8px 8px 8px 12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11px;font-weight:700}
+.reef-tab-close{border:0;background:none;color:inherit;font-size:17px;line-height:1;padding:4px 8px}
+.reef-tab-close:hover{color:#dc766f}
+.reef-tab input{min-width:0;width:100%;border:1px solid #76b4b3;border-radius:5px;padding:4px;font-size:11px}
+.reef-tab-add{height:31px;width:33px;flex:none;border:1px solid #98c9c6;border-radius:8px;background:#e8f5ef;color:#146473;font-size:21px;line-height:1}
+.reef-tab-popover,.reef-tab-context{position:absolute;top:39px;right:0;z-index:6;width:min(330px,calc(100vw - 100px));padding:14px;border:1px solid #d6e7e3;border-radius:0 0 11px 11px;background:#fffaf0;box-shadow:0 16px 40px #032d3e5c;display:grid;gap:11px;color:#235d6a}
+.reef-tab-popover>strong{font-size:13px}
+.reef-tab-popover>label{display:grid;gap:5px;font-size:11px;font-weight:700}
+.reef-tab-popover select,.reef-tab-popover input[type=text],.reef-tab-popover label>input:not([type=checkbox]){width:100%;min-width:0;padding:8px;border:1px solid #c8dfd9;border-radius:6px;background:#fff;color:#245667;font-size:11px}
+.reef-tab-choices{display:grid;gap:4px;max-height:155px;overflow:auto}
+.reef-tab-choices label{display:flex;align-items:center;gap:6px;font-size:11px}
+.reef-tab-context{right:auto;width:190px;gap:0;padding:5px}
+.reef-tab-context button,.reef-context-menu button{padding:8px;text-align:left;border:0;border-radius:5px;background:transparent;color:#2c606b;font-size:11px}
+.reef-tab-context button:hover,.reef-context-menu button:hover{background:#e8f5ef}
+.reef-tab-context button:disabled{opacity:.45}
+.reef-context-menu{position:fixed;z-index:20;display:grid;min-width:160px;padding:5px;background:#fffaf0;border:1px solid #d6e7e3;border-radius:8px;box-shadow:0 15px 35px #032d3e55}
+.reef-tab-search{width:140px;min-width:0;padding:6px 8px;border:1px solid #d4e5df;border-radius:6px;background:#fff;color:#245667;font-size:10px}
+.content.page-map .coral-layout{height:calc(100dvh - 235px)}
+.content.page-library .coral-layout{height:calc(100dvh - 309px)}
+@media(max-width:850px){.content.page-map .coral-layout,.content.page-library .coral-layout{height:auto}.reef-tab-search{width:100px}}
+@media(max-width:600px){.reef-tab{min-width:80px;max-width:135px}.reef-tab>button[role=tab]{font-size:10px;padding:7px}.reef-tab-search{display:none}.reef-tabs-shell{margin-bottom:4px}}
