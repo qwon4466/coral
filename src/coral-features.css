@@ -115,3 +115,24 @@
 @media(max-width:1100px){.coral-layout.has-analysis{grid-template-columns:minmax(0,1fr) 8px minmax(0,var(--panel-width,35%))}}
 @media(max-width:850px){.content.page-map,.content.page-library{padding:16px 14px 24px}.coral-layout,.page-library .coral-layout{height:auto;min-height:0}.coral-layout .atlas-main{height:65dvh;min-height:420px}.coral-layout.has-analysis{grid-template-columns:minmax(0,1fr)}.coral-resizer{display:none}.coral-layout .atlas-aside{height:55dvh;max-height:none}}
 @media(max-width:600px){.coral-layout .atlas-main{height:60dvh;min-height:380px}.coral-layout .atlas-aside{height:55dvh;max-height:none}.coral-toolbar-actions button{font-size:9px}}
+.coral-layout.expanded{grid-template-columns:minmax(0,1fr) 8px minmax(0,85%)}
+.analysis-header{flex:none;padding-bottom:12px;border-bottom:1px solid #e1ebe6}
+.analysis-header-actions{display:flex;gap:5px}
+.analysis-header-actions .icon-button{width:28px;height:28px;font-size:20px}
+.analysis-header h3{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;line-height:1.35;margin:9px 0}
+.analysis-header .analysis-meta{margin:0 0 8px}
+.analysis-path-label{font-size:10px;line-height:1.5;color:#336f78;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.analysis-header .analysis-links{margin-top:8px}
+.analysis-tabs{margin-top:0;overflow-x:auto;scrollbar-width:thin;gap:15px;flex-shrink:0}
+.analysis-tabs button{padding:11px 0;flex:none}
+.analysis-content{overscroll-behavior:contain;overflow-y:auto;scrollbar-gutter:stable;min-height:0;flex:1}
+.analysis-section{padding:16px 0}
+.analysis-section p{font-size:12px;line-height:1.8;overflow-wrap:anywhere}
+.analysis-section>strong{line-height:1.5;overflow-wrap:anywhere}
+.analysis-word-total{display:flex;align-items:baseline;gap:6px;padding:12px 0;color:#467984;font-size:12px}
+.analysis-word-total strong{font-size:19px;color:#175c6c}
+.word-bars{gap:13px}
+.word-row{grid-template-columns:22px minmax(78px,145px) minmax(60px,1fr) 45px;gap:10px;font-size:11px}
+.word-row>div{height:10px}
+.analysis-management-actions{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0}
+@media(max-width:850px){.coral-layout.expanded{grid-template-columns:minmax(0,1fr)}.analysis-header h3{-webkit-line-clamp:3;line-clamp:3}}

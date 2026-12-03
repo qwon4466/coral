@@ -101,6 +101,7 @@ export default function CoralMap({ graph, activeTopic = '', focusId, selectedDoc
   const [animationsOn, setAnimationsOn] = useState(true)
   const [explorerOpen, setExplorerOpen] = useState(false)
   const [panelWidth, setPanelWidth] = useState(35)
+  const [expanded, setExpanded] = useState(false)
   const [savedAnchors, setSavedAnchors] = useState(() => {
     try { return JSON.parse(localStorage.getItem('coral.reef-anchors.v1') || '{}') } catch { return {} }
   })
@@ -120,15 +121,15 @@ export default function CoralMap({ graph, activeTopic = '', focusId, selectedDoc
   const reef = layout.reefs.find(item => item.node.id === selectedReefId)
   const selectedNode = layout.reefs.flatMap(item => item.branches.map(branch => branch.node)).find(node => node.document_id === selectedDocumentId)
   const categories = ['학업', '작업', '개인', '기타']
-  const close = () => { onCloseSelection(); setSelectedReefId(null) }
+  const close = () => { onCloseSelection(); setSelectedReefId(null); setExpanded(false) }
   const resize = event => {
     const rect = layoutRef.current?.getBoundingClientRect()
     if (rect) setPanelWidth(Math.max(25, Math.min(70, (rect.right - event.clientX) / rect.width * 100)))
   }
-  return <div ref={layoutRef} style={{ '--panel-width': `${panelWidth}%` }} className={`atlas-layout coral-layout ${selectedDocumentId || reef ? 'has-analysis' : ''}`}><div className="atlas-main">
+  return <div ref={layoutRef} style={{ '--panel-width': `${panelWidth}%` }} className={`atlas-layout coral-layout ${selectedDocumentId || reef ? 'has-analysis' : ''} ${expanded ? 'expanded' : ''}`}><div className="atlas-main">
     <div className="atlas-toolbar"><div><span className="live-dot" /> {layout.reefs.length}개 산호초 · {layout.documentCount}개 문서</div><div className="coral-toolbar-actions"><button className="secondary small" onClick={() => setExplorerOpen(value => !value)} aria-expanded={explorerOpen}>산호초 목록</button><button className="secondary small" onClick={() => setAnimationsOn(value => !value)} aria-pressed={animationsOn}>물고기 유영 {animationsOn ? '켜짐' : '꺼짐'}</button></div></div>
     {layout.reefs.length ? <Reef2D layout={layout} focusId={focusId} selectedDocumentId={selectedDocumentId} selectedReefId={selectedReefId} onDocument={selectDocument} onReef={selectReef} onFish={fishSelect} animationsOn={animationsOn} /> : <div className="map-empty"><div className="empty-coral">🪸</div><h3>아직 자라난 산호초가 없어요</h3><p>첫 자료를 저장하면 카테고리 산호초에서 문서 가지가 자라납니다.</p></div>}
     {explorerOpen && <div className="coral-explorer-popover"><strong>산호초 목록</strong>{layout.reefs.map(item => <button key={item.node.id} onClick={() => selectReef(item.node.id)}><span className="topic-mini" style={{ background: item.color }} />{item.node.primary_category && item.node.primary_category !== item.node.label ? `${item.node.primary_category} / ` : ''}{item.node.label}<em>{item.branches.length}</em></button>)}{activeTopic && <button onClick={() => onFilterTopic('')}>전체 산호초 보기</button>}</div>}
     <div className="atlas-footer"><span>영역은 사용 목적 · 산호초는 과목/프로젝트 · 군체는 문서 유형 · 가지는 문서 · 물고기는 확인된 연관 관계</span></div>
-  </div>{(selectedDocumentId || reef) && <><div className="coral-resizer" role="separator" aria-label="산호초와 분석 패널 크기 조절" aria-orientation="vertical" tabIndex="0" onPointerDown={event => { event.currentTarget.setPointerCapture(event.pointerId); resize(event) }} onPointerMove={event => { if (event.currentTarget.hasPointerCapture(event.pointerId)) resize(event) }} onKeyDown={event => { if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') { event.preventDefault(); setPanelWidth(value => Math.max(25, Math.min(70, value + (event.key === 'ArrowLeft' ? 5 : -5)))) } }} /><aside className="atlas-aside coral-aside">{selectedDocumentId ? <AnalysisPanel id={selectedDocumentId} fallback={selectedNode} categories={categories} request={request} onClose={close} onRelated={selectDocument} onChanged={onChanged} notify={notify} /> : <MergePanel reef={reef} request={request} onClose={close} onSaved={id => { onChanged(); selectDocument(id) }} notify={notify} />}</aside></>}</div>
+  </div>{(selectedDocumentId || reef) && <><div className="coral-resizer" role="separator" aria-label="산호초와 분석 패널 크기 조절" aria-orientation="vertical" tabIndex="0" onPointerDown={event => { event.currentTarget.setPointerCapture(event.pointerId); resize(event) }} onPointerMove={event => { if (event.currentTarget.hasPointerCapture(event.pointerId)) resize(event) }} onKeyDown={event => { if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') { event.preventDefault(); setPanelWidth(value => Math.max(25, Math.min(70, value + (event.key === 'ArrowLeft' ? 5 : -5)))) } }} /><aside className="atlas-aside coral-aside">{selectedDocumentId ? <AnalysisPanel id={selectedDocumentId} fallback={selectedNode} categories={categories} request={request} onClose={close} onRelated={selectDocument} onChanged={onChanged} notify={notify} expanded={expanded} onToggleExpand={() => setExpanded(value => !value)} /> : <MergePanel reef={reef} request={request} onClose={close} onSaved={id => { onChanged(); selectDocument(id) }} notify={notify} />}</aside></>}</div>
 }
