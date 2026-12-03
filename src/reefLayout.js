@@ -44,11 +44,15 @@ export function buildReefLayout(graph, filter = '', savedAnchors = {}) {
   const topics = nodes.filter(node => node.type === 'topic')
   const documentById = new Map(documents.map(node => [node.id, node]))
   const groups = new Map(topics.map(node => [node.id, { node, documents: [] }]))
+  const membership = new Map(topics.map(node => [node.id, new Set()]))
   for (const edge of graph.edges || []) {
     if (edge.type && edge.type !== 'membership') continue
     const document = documentById.get(edge.from) || documentById.get(edge.to)
     const group = groups.get(edge.from) || groups.get(edge.to)
-    if (document && group && !group.documents.some(item => item.id === document.id)) group.documents.push(document)
+    if (document && group && !membership.get(group.node.id).has(document.id)) {
+      membership.get(group.node.id).add(document.id)
+      group.documents.push(document)
+    }
   }
   const grouped = new Set([...groups.values()].flatMap(group => group.documents.map(node => node.id)))
   const unclassified = documents.filter(node => !grouped.has(node.id))

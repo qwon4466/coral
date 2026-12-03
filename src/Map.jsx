@@ -35,9 +35,9 @@ function Reef2D({ layout, tabId, camera, onCameraChange, focusId, selectedDocume
   const [reducedMotion, setReducedMotion] = useState(false)
   const interacted = useRef(!!camera), drag = useRef(null), surface = useRef(null), intersects = useRef(true)
   const viewRef = useRef(view)
-  const updateView = next => {
+  const updateView = (next, persist = true) => {
     const value = typeof next === 'function' ? next(viewRef.current) : next
-    viewRef.current = value; setView(value); onCameraChange(value)
+    viewRef.current = value; setView(value); if (persist) onCameraChange(value)
   }
   useEffect(() => {
     const next = camera || initial()
@@ -94,13 +94,14 @@ function Reef2D({ layout, tabId, camera, onCameraChange, focusId, selectedDocume
   const relations = (selectedKey ? [...layout.relations.filter(relatedToSelected), ...layout.relations.filter(edge => !relatedToSelected(edge))] : layout.relations)
     .filter(edge => edge.score >= .46 || relatedToSelected(edge)).slice(0, 12)
   const moving = animationsOn && visible && !reducedMotion
+  const showBranchLabels = layout.reefs.length <= 2 || view.w < 1100
   return <div className="map-surface map-2d" ref={surface}>
     <svg viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`} aria-label="카테고리 산호초, 세부 주제 군체와 문서 가지를 탐색하는 지도"
       onPointerDown={event => { drag.current = { x: event.clientX, y: event.clientY, view: viewRef.current }; event.currentTarget.setPointerCapture(event.pointerId) }}
       onPointerMove={event => { if (!drag.current) return; interacted.current = true; const rect = event.currentTarget.getBoundingClientRect(); updateView({ ...drag.current.view,
         x: drag.current.view.x - (event.clientX - drag.current.x) * drag.current.view.w / rect.width,
-        y: drag.current.view.y - (event.clientY - drag.current.y) * drag.current.view.h / rect.height }) }}
-      onPointerUp={() => { drag.current = null }} onPointerCancel={() => { drag.current = null }}
+        y: drag.current.view.y - (event.clientY - drag.current.y) * drag.current.view.h / rect.height }, false) }}
+      onPointerUp={() => { if (drag.current) onCameraChange(viewRef.current); drag.current = null }} onPointerCancel={() => { if (drag.current) onCameraChange(viewRef.current); drag.current = null }}
       onWheel={event => { event.preventDefault(); zoom(event.deltaY > 0 ? 1.13 : .88) }}>
       <defs><linearGradient id="coral-water" x2="0" y2="1"><stop stopColor="#07364f" /><stop offset=".6" stopColor="#0d5a70" /><stop offset="1" stopColor="#154b5f" /></linearGradient><pattern id="coral-bubbles" width="90" height="110" patternUnits="userSpaceOnUse"><circle cx="18" cy="28" r="2" fill="#e0f8f1" opacity=".22" /><circle cx="69" cy="80" r="3" fill="#e0f8f1" opacity=".14" /></pattern></defs>
       <rect x="-10000" y="-10000" width="20000" height="20000" fill="url(#coral-water)" /><rect x="-10000" y="-10000" width="20000" height="20000" fill="url(#coral-bubbles)" />
@@ -115,11 +116,11 @@ function Reef2D({ layout, tabId, camera, onCameraChange, focusId, selectedDocume
           {colony.branches.map(branch => <g key={branch.node.id} className={`coral-branch ${selectedKey === branch.node.id ? 'selected' : ''}`} role="button" tabIndex="0" aria-label={`문서 ${branch.node.label}`} onPointerDown={event => event.stopPropagation()} onClick={() => onDocument(branch.node.document_id)} onKeyDown={event => keySelect(event, () => onDocument(branch.node.document_id))}>
             <path d={`M ${colony.x} ${colony.y} Q ${(colony.x + branch.x) / 2} ${branch.y + 18} ${branch.x} ${branch.y}`} fill="none" stroke={reef.color} strokeWidth={4 + reef.growth * 2} strokeLinecap="round" />
             <circle cx={branch.x} cy={branch.y} r={selectedKey === branch.node.id ? 14 : 10} fill="#fff8ea" stroke={reef.color} strokeWidth="3" /><circle cx={branch.x} cy={branch.y} r="3" fill={reef.color} />
-            {(reef.branches.length <= 12 || selectedKey === branch.node.id) && <text className="coral-doc-label" x={branch.x} y={branch.y - 18} textAnchor="middle">{short(branch.node.label)}</text>}<title>{branch.node.label}</title>
+            {(showBranchLabels && reef.branches.length <= 12 || selectedKey === branch.node.id) && <text className="coral-doc-label" x={branch.x} y={branch.y - 18} textAnchor="middle">{short(branch.node.label)}</text>}<title>{branch.node.label}</title>
           </g>)}
         </g>)}
         <g className="coral-topic" role="button" tabIndex="0" aria-label={`${reef.node.label} 산호초, 문서 ${reef.branches.length}개`} onPointerDown={event => event.stopPropagation()} onClick={event => onReef(reef.node.id, event)} onContextMenu={event => { event.preventDefault(); event.stopPropagation(); onReefContext(reef.node.id, event) }} onKeyDown={event => keySelect(event, () => onReef(reef.node.id, event))}>
-          <circle cx={reef.baseX} cy={reef.baseY - 48} r={18 + reef.growth * 9} fill={reef.color} stroke="#fff8ea" strokeWidth="3" /><text className="coral-topic-label" x={reef.baseX} y={reef.baseY + 47} textAnchor="middle">{reef.node.label} · {reef.branches.length}</text><title>{reef.node.label} 산호초</title>
+          <circle cx={reef.baseX} cy={reef.baseY - 48} r={18 + reef.growth * 9} fill={reef.color} stroke="#fff8ea" strokeWidth="3" /><text className="coral-topic-label" x={reef.baseX} y={reef.baseY + 47} textAnchor="middle">{short(reef.node.label)} · {reef.branches.length}</text><title>{reef.node.label} 산호초</title>
         </g>
       </g>)}
       {relations.map(edge => <Fish key={`${edge.from}-${edge.to}-${edge.fromBranch.x}-${edge.toBranch.x}`} edge={edge} moving={moving} active={!!relatedToSelected(edge)} onSelect={onFish} onHover={setHovered} />)}
