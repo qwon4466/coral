@@ -1,7 +1,7 @@
 const PALETTE = ['#f2a99c', '#efc88e', '#b9d9c3', '#d9b8d5', '#8fd1d4', '#e8aebc']
 const CATEGORY_COLORS = { 학업: '#87c9e8', 작업: '#f3b09b', 개인: '#c8dca7', 기타: '#cabddd' }
-const CELL_WIDTH = 520
-const CELL_HEIGHT = 650
+const CELL_WIDTH = 420
+const CELL_HEIGHT = 400
 const GRID_COLUMNS = 4
 const PER_TIER = 8
 
