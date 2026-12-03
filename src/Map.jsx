@@ -23,13 +23,14 @@ function Fish({ edge, moving, active, onSelect, onHover }) {
 }
 
 function Reef2D({ layout, focusId, selectedDocumentId, selectedReefId, onDocument, onReef, onFish, animationsOn }) {
-  const initial = () => ({ x: -40, y: -35, w: layout.width + 80, h: layout.height + 80 })
+  const initial = () => ({ x: layout.bounds.minX - 40, y: layout.bounds.minY - 35,
+    w: layout.bounds.maxX - layout.bounds.minX + 80, h: layout.bounds.maxY - layout.bounds.minY + 80 })
   const [view, setView] = useState(initial)
   const [hovered, setHovered] = useState(null)
   const [visible, setVisible] = useState(true)
   const [reducedMotion, setReducedMotion] = useState(false)
   const interacted = useRef(false), drag = useRef(null), surface = useRef(null), intersects = useRef(true)
-  useEffect(() => { if (!interacted.current) setView(initial()) }, [layout.width, layout.height])
+  useEffect(() => { if (!interacted.current) setView(initial()) }, [layout.bounds.minX, layout.bounds.maxX, layout.bounds.minY, layout.bounds.maxY])
   useEffect(() => {
     if (!focusId) return
     const reef = layout.reefs.find(item => item.node.id === focusId || item.branches.some(branch => branch.node.id === focusId))
@@ -69,7 +70,7 @@ function Reef2D({ layout, focusId, selectedDocumentId, selectedReefId, onDocumen
       onWheel={event => { event.preventDefault(); zoom(event.deltaY > 0 ? 1.13 : .88) }}>
       <defs><linearGradient id="coral-water" x2="0" y2="1"><stop stopColor="#07364f" /><stop offset=".6" stopColor="#0d5a70" /><stop offset="1" stopColor="#154b5f" /></linearGradient><pattern id="coral-bubbles" width="90" height="110" patternUnits="userSpaceOnUse"><circle cx="18" cy="28" r="2" fill="#e0f8f1" opacity=".22" /><circle cx="69" cy="80" r="3" fill="#e0f8f1" opacity=".14" /></pattern></defs>
       <rect x="-10000" y="-10000" width="20000" height="20000" fill="url(#coral-water)" /><rect x="-10000" y="-10000" width="20000" height="20000" fill="url(#coral-bubbles)" />
-      {layout.zones?.map((zone, index) => <g key={zone.primary} pointerEvents="none"><rect x="0" y={zone.y} width={layout.width} height={zone.height} fill={index % 2 ? '#0b3e61' : '#2b7890'} opacity=".16" /><text x="32" y={zone.y + 43} className="coral-zone-label">{zone.primary} 영역</text></g>)}
+      {layout.reefs.map(reef => <g key={`zone:${reef.node.id}`} pointerEvents="none"><rect x={reef.baseX - 246} y={reef.baseY - 606} width="492" height="640" rx="30" fill={reef.zoneColor} opacity=".09" /><text x={reef.baseX - 215} y={reef.baseY - 557} className="coral-zone-label">{reef.node.primary_category || reef.node.category || reef.node.label} 영역</text></g>)}
       {layout.reefs.map(reef => <g key={reef.node.id} className={`coral-reef ${selectedReefId === reef.node.id || selectedKey && reef.branches.some(branch => branch.node.id === selectedKey) ? 'selected' : ''}`}>
         <ellipse cx={reef.baseX} cy={reef.baseY + 13} rx={78 + reef.growth * 42} ry="20" fill="#e9d9ba" opacity=".75" /><ellipse cx={reef.baseX} cy={reef.baseY + 6} rx={48 + reef.growth * 25} ry="17" fill="#d7c3a0" />
         <path d={`M ${reef.baseX} ${reef.baseY} C ${reef.baseX - 16} ${reef.baseY - 60}, ${reef.baseX + 14} ${reef.topY + 50}, ${reef.baseX} ${reef.topY}`} fill="none" stroke={reef.color} strokeWidth={9 + reef.growth * 6} strokeLinecap="round" />
@@ -100,8 +101,16 @@ export default function CoralMap({ graph, activeTopic = '', focusId, selectedDoc
   const [animationsOn, setAnimationsOn] = useState(true)
   const [explorerOpen, setExplorerOpen] = useState(false)
   const [panelWidth, setPanelWidth] = useState(35)
+  const [savedAnchors, setSavedAnchors] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('coral.reef-anchors.v1') || '{}') } catch { return {} }
+  })
   const layoutRef = useRef(null)
-  const layout = useMemo(() => buildReefLayout(graph, activeTopic), [graph, activeTopic])
+  const layout = useMemo(() => buildReefLayout(graph, activeTopic, savedAnchors), [graph, activeTopic, savedAnchors])
+  useEffect(() => {
+    if (JSON.stringify(savedAnchors) === JSON.stringify(layout.anchors)) return
+    setSavedAnchors(layout.anchors)
+    try { localStorage.setItem('coral.reef-anchors.v1', JSON.stringify(layout.anchors)) } catch { /* Browsers may disable local storage. */ }
+  }, [layout.anchors, savedAnchors])
   const selectDocument = useCallback(id => { if (activeTopic && !layout.reefs.some(item => item.branches.some(branch => branch.node.document_id === id))) onFilterTopic(''); setSelectedReefId(null); onSelectDocument(id) }, [activeTopic, layout, onFilterTopic, onSelectDocument])
   const selectReef = useCallback(id => { onCloseSelection(); setSelectedReefId(id); setExplorerOpen(false) }, [onCloseSelection])
   const fishSelect = useCallback(edge => {

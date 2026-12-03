@@ -46,3 +46,41 @@ test('reef growth, colonies, relation endpoints and spacing follow real graph ch
   assert.equal(afterDelete.documentCount, 25)
   assert.equal(afterDelete.relations.length, 0)
 })
+
+test('saved reef and colony slots remain fixed across refresh, growth and filtering', () => {
+  const first = { nodes: [
+    { id: 'topic:work:PRISM', type: 'topic', label: 'PRISM', primary_category: '작업' },
+    { id: 'topic:school:Network', type: 'topic', label: 'Network', primary_category: '학업' },
+    { id: 'doc:1', document_id: 1, type: 'document', label: '계획서', tertiary_category: '계획서' },
+    { id: 'doc:2', document_id: 2, type: 'document', label: '강의자료', tertiary_category: '강의자료' },
+  ], edges: [
+    { from: 'doc:1', to: 'topic:work:PRISM', type: 'membership' },
+    { from: 'doc:2', to: 'topic:school:Network', type: 'membership' },
+  ] }
+  const before = buildReefLayout(first)
+  const next = { nodes: [
+    { id: 'topic:work:ARGUS', type: 'topic', label: 'ARGUS', primary_category: '작업' },
+    ...first.nodes.slice().reverse(),
+    { id: 'doc:3', document_id: 3, type: 'document', label: '새 계획서', tertiary_category: '계획서' },
+    { id: 'doc:4', document_id: 4, type: 'document', label: '새 보고서', tertiary_category: '결과보고서' },
+  ], edges: [...first.edges,
+    { from: 'doc:3', to: 'topic:work:PRISM', type: 'membership' },
+    { from: 'doc:4', to: 'topic:work:ARGUS', type: 'membership' },
+  ] }
+  const after = buildReefLayout(next, '', before.anchors)
+  for (const oldReef of before.reefs) {
+    const newReef = after.reefs.find(reef => reef.node.id === oldReef.node.id)
+    assert.deepEqual([newReef.baseX, newReef.baseY, newReef.color],
+      [oldReef.baseX, oldReef.baseY, oldReef.color])
+    for (const branch of oldReef.branches) {
+      const updated = newReef.branches.find(item => item.node.id === branch.node.id)
+      assert.deepEqual([updated.x, updated.y], [branch.x, branch.y])
+    }
+  }
+  assert.equal(new Set(after.reefs.map(reef => `${reef.baseX}:${reef.baseY}`)).size, 3)
+  const filtered = buildReefLayout(next, { kind: 'reef', value: 'topic:work:PRISM' }, after.anchors)
+  assert.equal(filtered.reefs.length, 1)
+  assert.deepEqual([filtered.reefs[0].baseX, filtered.reefs[0].baseY],
+    [before.reefs.find(reef => reef.node.label === 'PRISM').baseX,
+      before.reefs.find(reef => reef.node.label === 'PRISM').baseY])
+})
