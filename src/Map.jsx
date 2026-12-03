@@ -16,7 +16,7 @@ function Fish({ edge, moving, active, onSelect, onHover }) {
   const tooltip = `${a.node.label} ↔ ${b.node.label}\n${edge.common?.join(', ') || ''}\n${edge.reason || ''}`
   return <g className={`fish-relation ${active ? 'active' : ''}`}>
     <path d={path} className="fish-route" fill="none" />
-    <g className="fish-body" transform={moving ? undefined : `translate(${x} ${y})`} onPointerDown={event => event.stopPropagation()} onClick={() => onSelect(edge)} onMouseEnter={() => onHover(edge)} onMouseLeave={() => onHover(null)} onFocus={() => onHover(edge)} onBlur={() => onHover(null)} tabIndex="0" role="button" aria-label={`${a.node.label}와 ${b.node.label}의 연관 관계`} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onSelect(edge) } }}>
+    <g className="fish-body" transform={moving ? undefined : `translate(${x} ${y})`} onClick={() => onSelect(edge)} onMouseEnter={() => onHover(edge)} onMouseLeave={() => onHover(null)} onFocus={() => onHover(edge)} onBlur={() => onHover(null)} tabIndex="0" role="button" aria-label={`${a.node.label}와 ${b.node.label}의 연관 관계`} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onSelect(edge) } }}>
       <ellipse cx="0" cy="0" rx={size} ry={size * .52} fill={active ? '#ffe5a7' : '#a8e4df'} stroke="#ecfff0" strokeWidth="1.2" />
       <path d={`M ${-size * .8} 0 L ${-size * 1.65} ${-size * .56} L ${-size * 1.65} ${size * .56} Z`} fill={active ? '#ffca91' : '#75c9ca'} />
       <circle cx={size * .55} cy={-size * .15} r="1.6" fill="#0a4356" /><title>{tooltip}</title>
@@ -33,11 +33,11 @@ function Reef2D({ layout, tabId, camera, onCameraChange, focusId, selectedDocume
   const [hovered, setHovered] = useState(null)
   const [visible, setVisible] = useState(true)
   const [reducedMotion, setReducedMotion] = useState(false)
-  const interacted = useRef(!!camera), drag = useRef(null), surface = useRef(null), intersects = useRef(true)
+  const interacted = useRef(!!camera), surface = useRef(null), intersects = useRef(true)
   const viewRef = useRef(view)
-  const updateView = (next, persist = true) => {
+  const updateView = next => {
     const value = typeof next === 'function' ? next(viewRef.current) : next
-    viewRef.current = value; setView(value); if (persist) onCameraChange(value)
+    viewRef.current = value; setView(value); onCameraChange(value)
   }
   useEffect(() => {
     const next = camera || initial()
@@ -97,11 +97,6 @@ function Reef2D({ layout, tabId, camera, onCameraChange, focusId, selectedDocume
   const showBranchLabels = layout.reefs.length <= 2 || view.w < 1100
   return <div className="map-surface map-2d" ref={surface}>
     <svg viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`} aria-label="카테고리 산호초, 세부 주제 군체와 문서 가지를 탐색하는 지도"
-      onPointerDown={event => { drag.current = { x: event.clientX, y: event.clientY, view: viewRef.current }; event.currentTarget.setPointerCapture(event.pointerId) }}
-      onPointerMove={event => { if (!drag.current) return; interacted.current = true; const rect = event.currentTarget.getBoundingClientRect(); updateView({ ...drag.current.view,
-        x: drag.current.view.x - (event.clientX - drag.current.x) * drag.current.view.w / rect.width,
-        y: drag.current.view.y - (event.clientY - drag.current.y) * drag.current.view.h / rect.height }, false) }}
-      onPointerUp={() => { if (drag.current) onCameraChange(viewRef.current); drag.current = null }} onPointerCancel={() => { if (drag.current) onCameraChange(viewRef.current); drag.current = null }}
       onWheel={event => { event.preventDefault(); zoom(event.deltaY > 0 ? 1.13 : .88) }}>
       <defs><linearGradient id="coral-water" x2="0" y2="1"><stop stopColor="#07364f" /><stop offset=".6" stopColor="#0d5a70" /><stop offset="1" stopColor="#154b5f" /></linearGradient><pattern id="coral-bubbles" width="90" height="110" patternUnits="userSpaceOnUse"><circle cx="18" cy="28" r="2" fill="#e0f8f1" opacity=".22" /><circle cx="69" cy="80" r="3" fill="#e0f8f1" opacity=".14" /></pattern></defs>
       <rect x="-10000" y="-10000" width="20000" height="20000" fill="url(#coral-water)" /><rect x="-10000" y="-10000" width="20000" height="20000" fill="url(#coral-bubbles)" />
@@ -113,20 +108,20 @@ function Reef2D({ layout, tabId, camera, onCameraChange, focusId, selectedDocume
           <path d={`M ${reef.baseX} ${colony.y + 25} Q ${colony.x} ${colony.y + 15} ${colony.x} ${colony.y}`} fill="none" stroke={reef.color} strokeWidth="7" strokeLinecap="round" />
           <circle cx={colony.x} cy={colony.y} r={11 + Math.min(8, colony.members.length)} fill={reef.color} stroke="#fff8ea" strokeWidth="2" />
           <text x={colony.x} y={colony.y + 35} textAnchor="middle" className="coral-colony-label">{short(colony.label)} · {colony.members.length}</text>
-          {colony.branches.map(branch => <g key={branch.node.id} className={`coral-branch ${selectedKey === branch.node.id ? 'selected' : ''}`} role="button" tabIndex="0" aria-label={`문서 ${branch.node.label}`} onPointerDown={event => event.stopPropagation()} onClick={() => onDocument(branch.node.document_id)} onKeyDown={event => keySelect(event, () => onDocument(branch.node.document_id))}>
+          {colony.branches.map(branch => <g key={branch.node.id} className={`coral-branch ${selectedKey === branch.node.id ? 'selected' : ''}`} role="button" tabIndex="0" aria-label={`문서 ${branch.node.label}`} onClick={() => onDocument(branch.node.document_id)} onKeyDown={event => keySelect(event, () => onDocument(branch.node.document_id))}>
             <path d={`M ${colony.x} ${colony.y} Q ${(colony.x + branch.x) / 2} ${branch.y + 18} ${branch.x} ${branch.y}`} fill="none" stroke={reef.color} strokeWidth={4 + reef.growth * 2} strokeLinecap="round" />
             <circle cx={branch.x} cy={branch.y} r={selectedKey === branch.node.id ? 14 : 10} fill="#fff8ea" stroke={reef.color} strokeWidth="3" /><circle cx={branch.x} cy={branch.y} r="3" fill={reef.color} />
             {(showBranchLabels && reef.branches.length <= 12 || selectedKey === branch.node.id) && <text className="coral-doc-label" x={branch.x} y={branch.y - 18} textAnchor="middle">{short(branch.node.label)}</text>}<title>{branch.node.label}</title>
           </g>)}
         </g>)}
-        <g className="coral-topic" role="button" tabIndex="0" aria-label={`${reef.node.label} 산호초, 문서 ${reef.branches.length}개`} onPointerDown={event => event.stopPropagation()} onClick={event => onReef(reef.node.id, event)} onContextMenu={event => { event.preventDefault(); event.stopPropagation(); onReefContext(reef.node.id, event) }} onKeyDown={event => keySelect(event, () => onReef(reef.node.id, event))}>
+        <g className="coral-topic" role="button" tabIndex="0" aria-label={`${reef.node.label} 산호초, 문서 ${reef.branches.length}개`} onClick={event => onReef(reef.node.id, event)} onContextMenu={event => { event.preventDefault(); event.stopPropagation(); onReefContext(reef.node.id, event) }} onKeyDown={event => keySelect(event, () => onReef(reef.node.id, event))}>
           <circle cx={reef.baseX} cy={reef.baseY - 48} r={18 + reef.growth * 9} fill={reef.color} stroke="#fff8ea" strokeWidth="3" /><text className="coral-topic-label" x={reef.baseX} y={reef.baseY + 47} textAnchor="middle">{short(reef.node.label)} · {reef.branches.length}</text><title>{reef.node.label} 산호초</title>
         </g>
       </g>)}
       {relations.map(edge => <Fish key={`${edge.from}-${edge.to}-${edge.fromBranch.x}-${edge.toBranch.x}`} edge={edge} moving={moving} active={!!relatedToSelected(edge)} onSelect={onFish} onHover={setHovered} />)}
     </svg>
     {hovered && <div className="fish-tooltip"><strong>{hovered.fromBranch.node.label} ↔ {hovered.toBranch.node.label}</strong><span>{hovered.common?.join(', ')}</span><small>{hovered.reason}</small></div>}
-    <div className="map-hint map-hint-2d">드래그로 이동 · 휠로 확대 · 가지를 눌러 분석</div>
+    <div className="map-hint map-hint-2d">휠 또는 +/−로 확대·축소 · 가지를 눌러 분석</div>
     <div className="map-zoom"><button onClick={() => zoom(.8)} aria-label="확대" title="확대">+</button><button onClick={() => zoom(1.25)} aria-label="축소" title="축소">−</button><button onClick={fit} aria-label="화면에 맞춤" title="화면에 맞춤">⌗</button><button onClick={resetZoom} aria-label="확대 초기화" title="확대 초기화">1:1</button><button onClick={onFullscreen} aria-label={fullscreen ? '전체 화면 닫기' : '전체 화면'} title={fullscreen ? '전체 화면 닫기' : '전체 화면'}>{fullscreen ? '⤢' : '⛶'}</button></div>
   </div>
 }
