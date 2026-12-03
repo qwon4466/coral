@@ -167,7 +167,8 @@
 .coral-zone-nav button span{width:8px;height:8px;border-radius:50%;flex:none}
 .coral-zone-nav button em{font-style:normal;color:#719598;font-weight:500}
 .map-zoom button[aria-label="확대 초기화"]{font-size:10px;font-weight:800}
-.map-2d svg,.map-2d svg:active{cursor:default}
+.map-2d svg{cursor:grab;user-select:none;touch-action:none}
+.map-2d svg:active{cursor:grabbing}
 .coral-layout:fullscreen{width:100vw;height:100vh!important;min-height:0;border:0;border-radius:0;box-shadow:none}
 .coral-layout.fullscreen-fallback{position:fixed;inset:0;z-index:30;width:100vw;height:100vh!important;min-height:0;border:0;border-radius:0;box-shadow:none}
 .coral-layout:fullscreen .atlas-main{height:100vh}

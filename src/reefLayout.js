@@ -2,10 +2,15 @@ const PALETTE = ['#f2a99c', '#efc88e', '#b9d9c3', '#d9b8d5', '#8fd1d4', '#e8aebc
 const CATEGORY_COLORS = { 학업: '#87c9e8', 작업: '#f3b09b', 개인: '#c8dca7', 기타: '#cabddd' }
 const CELL_WIDTH = 420
 const CELL_HEIGHT = 400
-const GRID_COLUMNS = 4
 const PER_TIER = 8
+const CATEGORY_ORDER = ['학업', '작업', '개인', '기타']
 
 const category = node => node.primary_category || node.category || node.label
+const compareCategories = (a, b) => {
+  const aIndex = CATEGORY_ORDER.indexOf(a), bIndex = CATEGORY_ORDER.indexOf(b)
+  if (aIndex !== -1 || bIndex !== -1) return (aIndex === -1 ? CATEGORY_ORDER.length : aIndex) - (bIndex === -1 ? CATEGORY_ORDER.length : bIndex)
+  return a.localeCompare(b, 'ko')
+}
 const documentOrder = (a, b) => (a.document_id || 0) - (b.document_id || 0) || a.id.localeCompare(b.id)
 const slotKey = (reefId, label) => JSON.stringify([reefId, label])
 
@@ -24,8 +29,21 @@ function assignSlots(keys, previous) {
 }
 
 export function assignReefAnchors(groups, previous = {}) {
-  const sorted = [...groups].sort((a, b) => category(a.node).localeCompare(category(b.node), 'ko') || a.node.id.localeCompare(b.node.id))
-  const reefs = assignSlots(sorted.map(group => group.node.id), previous.reefs)
+  const sorted = [...groups].sort((a, b) => compareCategories(category(a.node), category(b.node)) || a.node.id.localeCompare(b.node.id))
+  const areas = assignSlots([...new Set(sorted.map(group => category(group.node)))], previous.areas)
+  const reefs = { ...(previous.reefs || {}) }
+  const reefAreas = { ...(previous.reefAreas || {}) }
+  for (const group of sorted) {
+    const primary = category(group.node)
+    if (reefAreas[group.node.id] && reefAreas[group.node.id] !== primary) delete reefs[group.node.id]
+    reefAreas[group.node.id] = primary
+  }
+  for (const primary of Object.keys(areas)) {
+    const ids = sorted.filter(group => category(group.node) === primary).map(group => group.node.id)
+    if (!ids.length) continue
+    const prior = Object.fromEntries(Object.entries(reefs).filter(([id, slot]) => reefAreas[id] === primary && Number.isSafeInteger(slot)))
+    Object.assign(reefs, assignSlots(ids, prior))
+  }
   const colonies = { ...(previous.colonies || {}) }
   for (const group of sorted) {
     const keys = [...group.colonies].map(colony => slotKey(group.node.id, colony.label))
@@ -35,7 +53,7 @@ export function assignReefAnchors(groups, previous = {}) {
     const assigned = assignSlots(keys, existing)
     Object.assign(colonies, assigned)
   }
-  return { reefs, colonies }
+  return { areas, reefs, reefAreas, colonies }
 }
 
 export function buildReefLayout(graph, filter = '', savedAnchors = {}) {
@@ -82,7 +100,7 @@ export function buildReefLayout(graph, filter = '', savedAnchors = {}) {
   })
   const reefs = selected.map(group => {
     const slot = anchors.reefs[group.node.id]
-    const col = slot % GRID_COLUMNS, row = Math.floor(slot / GRID_COLUMNS)
+    const col = slot, row = anchors.areas[category(group.node)]
     const baseX = (col + .5) * CELL_WIDTH
     const baseY = (row + 1) * CELL_HEIGHT - 40
     const colonies = group.colonies.map(colony => {
@@ -111,16 +129,19 @@ export function buildReefLayout(graph, filter = '', savedAnchors = {}) {
   const zoneMap = new Map()
   for (const reef of reefs) {
     const primary = category(reef.node)
-    if (!zoneMap.has(primary)) zoneMap.set(primary, { primary, reefCount: 0, documentCount: 0, color: reef.zoneColor })
+    if (!zoneMap.has(primary)) zoneMap.set(primary, { primary, reefCount: 0, documentCount: 0, color: reef.zoneColor,
+      minX: reef.baseX - CELL_WIDTH / 2, maxX: reef.baseX + CELL_WIDTH / 2, labelY: reef.baseY - CELL_HEIGHT + 18 })
     const zone = zoneMap.get(primary)
     zone.reefCount++
     zone.documentCount += reef.branches.length
+    zone.minX = Math.min(zone.minX, reef.baseX - CELL_WIDTH / 2)
+    zone.maxX = Math.max(zone.maxX, reef.baseX + CELL_WIDTH / 2)
   }
   const occupied = reefs.map(reef => ({ minX: reef.baseX - CELL_WIDTH / 2, maxX: reef.baseX + CELL_WIDTH / 2,
     minY: Math.min(reef.baseY - CELL_HEIGHT + 35, reef.topY - 35), maxY: reef.baseY + 75 }))
   const bounds = occupied.length ? {
     minX: Math.min(...occupied.map(item => item.minX)), maxX: Math.max(...occupied.map(item => item.maxX)),
-    minY: Math.min(...occupied.map(item => item.minY)), maxY: Math.max(...occupied.map(item => item.maxY)),
+    minY: Math.min(...occupied.map(item => item.minY), ...[...zoneMap.values()].map(zone => zone.labelY - 25)), maxY: Math.max(...occupied.map(item => item.maxY)),
   } : { minX: 0, maxX: CELL_WIDTH, minY: 0, maxY: CELL_HEIGHT }
   return { reefs, relations, zones: [...zoneMap.values()], anchors, bounds,
     width: Math.max(CELL_WIDTH, bounds.maxX - bounds.minX), height: Math.max(CELL_HEIGHT, bounds.maxY - bounds.minY),

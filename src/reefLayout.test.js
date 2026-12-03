@@ -84,3 +84,43 @@ test('saved reef and colony slots remain fixed across refresh, growth and filter
     [before.reefs.find(reef => reef.node.label === 'PRISM').baseX,
       before.reefs.find(reef => reef.node.label === 'PRISM').baseY])
 })
+
+test('one primary category groups multiple course reefs and their documents', () => {
+  const graph = { nodes: [
+    { id: 'topic:학업:네트워크 보안', type: 'topic', label: '네트워크 보안', primary_category: '학업' },
+    { id: 'topic:학업:AI 윤리', type: 'topic', label: 'AI 윤리', primary_category: '학업' },
+    { id: 'topic:작업:ARGUS', type: 'topic', label: 'ARGUS', primary_category: '작업' },
+    { id: 'doc:1', document_id: 1, type: 'document', label: '네트워크 1주차', tertiary_category: '강의자료' },
+    { id: 'doc:2', document_id: 2, type: 'document', label: '네트워크 2주차', tertiary_category: '강의자료' },
+    { id: 'doc:3', document_id: 3, type: 'document', label: 'AI 윤리 개요', tertiary_category: '강의자료' },
+    { id: 'doc:4', document_id: 4, type: 'document', label: '결과보고서', tertiary_category: '보고서' },
+  ], edges: [
+    { from: 'doc:1', to: 'topic:학업:네트워크 보안', type: 'membership' },
+    { from: 'doc:2', to: 'topic:학업:네트워크 보안', type: 'membership' },
+    { from: 'doc:3', to: 'topic:학업:AI 윤리', type: 'membership' },
+    { from: 'doc:4', to: 'topic:작업:ARGUS', type: 'membership' },
+  ] }
+  const layout = buildReefLayout(graph)
+  const academic = layout.zones.find(zone => zone.primary === '학업')
+  const courses = layout.reefs.filter(reef => reef.node.primary_category === '학업')
+  assert.equal(academic.reefCount, 2)
+  assert.equal(academic.documentCount, 3)
+  assert.equal(layout.zones[0].primary, '학업')
+  assert.equal(courses.length, 2)
+  assert.equal(courses[0].row, 0)
+  assert.equal(courses[0].row, courses[1].row)
+  assert.notEqual(courses[0].baseX, courses[1].baseX)
+  assert.notEqual(courses[0].row, layout.reefs.find(reef => reef.node.label === 'ARGUS').row)
+  assert.deepEqual(new Set(courses.flatMap(reef => reef.branches.map(branch => branch.node.id))), new Set(['doc:1', 'doc:2', 'doc:3']))
+  const withoutAi = { ...graph, nodes: graph.nodes.filter(node => !['topic:학업:AI 윤리', 'doc:3'].includes(node.id)),
+    edges: graph.edges.filter(edge => edge.from !== 'doc:3') }
+  const deleted = buildReefLayout(withoutAi, '', layout.anchors)
+  const withNewCourse = { ...withoutAi, nodes: [...withoutAi.nodes,
+    { id: 'topic:학업:영어', type: 'topic', label: '영어', primary_category: '학업' },
+    { id: 'doc:5', document_id: 5, type: 'document', label: '영어 1주차' }],
+  edges: [...withoutAi.edges, { from: 'doc:5', to: 'topic:학업:영어', type: 'membership' }] }
+  const added = buildReefLayout(withNewCourse, '', deleted.anchors)
+  const restored = buildReefLayout({ ...graph, nodes: [...graph.nodes, ...withNewCourse.nodes.slice(-2)],
+    edges: [...graph.edges, ...withNewCourse.edges.slice(-1)] }, '', added.anchors)
+  assert.equal(new Set(restored.reefs.filter(reef => reef.row === 0).map(reef => reef.col)).size, 3)
+})
