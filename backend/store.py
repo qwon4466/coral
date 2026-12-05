@@ -23,7 +23,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import ai, classification, insights
+from . import ai, classification, dna, insights
 from .extract import Extracted, decode_text, extract_file, extract_html
 
 
@@ -175,6 +175,7 @@ class ArchiveStore:
                     created_at TEXT NOT NULL, updated_at TEXT NOT NULL
                 );
             """)
+            dna.init_schema(con)
             columns = {row["name"] for row in con.execute("PRAGMA table_info(documents)")}
             migrating_category = "category" not in columns
             if migrating_category:
@@ -308,7 +309,12 @@ class ArchiveStore:
             return True
         if self.process_classification_next():
             return True
-        return self.process_enrichment_next()
+        if self.process_enrichment_next():
+            return True
+        return dna.process_next(self)
+
+    def get_dna(self, doc_id: int) -> dict | None:
+        return dna.get_result(self, doc_id)
 
     def list_categories(self) -> list[dict]:
         with self.db() as con:
@@ -974,8 +980,10 @@ class ArchiveStore:
     def graph(self, topic: str = "") -> dict:
         with self.db() as con:
             all_rows = con.execute("""SELECT d.id,d.title,d.original_name,d.category,d.secondary_category,d.tertiary_category,
-                d.classification_status,d.topics_json,d.status,d.created_at,d.updated_at,i.status AS analysis_status
+                d.classification_status,d.topics_json,d.status,d.created_at,d.updated_at,i.status AS analysis_status,
+                dna.result_json AS dna_json
                 FROM documents d LEFT JOIN document_insights i ON i.document_id=d.id
+                LEFT JOIN coral_dna_results dna ON dna.document_id=d.id AND dna.insight_hash=i.content_hash AND dna.algorithm='passages-v1'
                 WHERE d.deleted_at IS NULL ORDER BY d.id DESC""").fetchall()
             relations = con.execute("""SELECT r.* FROM document_relations r
                 JOIN documents a ON a.id=r.left_id JOIN documents b ON b.id=r.right_id
@@ -1007,6 +1015,7 @@ class ArchiveStore:
                           "topics": [tertiary], "status": doc["status"],
                           "classification_status": doc["classification_status"],
                           "analysis_status": doc["analysis_status"] or "queued", "original_name": doc["original_name"],
+                          "dna_kind": self._dna_visual_kind(doc["dna_json"]),
                           "created_at": doc["created_at"], "updated_at": doc["updated_at"]})
             edges.append({"from": f"doc:{doc['id']}", "to": reef_id, "type": "membership"})
             clusters.setdefault((reef_id, tertiary), set()).add(doc["id"])
@@ -1023,6 +1032,20 @@ class ArchiveStore:
                               "common": json.loads(row["common_json"]), "reason": row["reason"]})
         return {"nodes": nodes, "edges": edges, "total_documents": len(all_docs),
                 "shown_documents": len(visible), "truncated": False}
+
+    @staticmethod
+    def _dna_visual_kind(value: str | None) -> str:
+        if not value:
+            return ""
+        result = json.loads(value)
+        counts = result.get("counts", {})
+        if counts.get("potential_conflict"):
+            return "potential_conflict"
+        if counts.get("new"):
+            return "new"
+        if counts.get("supplement"):
+            return "supplement"
+        return "duplicate" if counts.get("duplicate") else ""
 
     def backup_to(self, output: Path) -> None:
         with tempfile.TemporaryDirectory() as tmp:

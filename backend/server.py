@@ -124,6 +124,10 @@ class Handler(BaseHTTPRequestHandler):
             if match:
                 result = store.get_analysis(int(match.group(1)))
                 return self._json(result) if result else self._error("자료를 찾지 못했습니다.", 404)
+            match = re.fullmatch(r"/api/documents/(\d+)/dna", route)
+            if match:
+                result = store.get_dna(int(match.group(1)))
+                return self._json(result) if result else self._error("자료를 찾지 못했습니다.", 404)
             match = re.fullmatch(r"/api/merges/(\d+)(?:/(download))?", route)
             if match:
                 item = store.get_merge(int(match.group(1)))
