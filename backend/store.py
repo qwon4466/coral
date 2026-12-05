@@ -23,7 +23,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import ai, classification, dna, evolution, insights, mail
+from . import ai, classification, dna, evolution, insights, mail, reef_compare
 from .extract import Extracted, decode_text, extract_file, extract_html
 
 
@@ -178,6 +178,7 @@ class ArchiveStore:
             dna.init_schema(con)
             evolution.init_schema(con)
             mail.init_schema(con)
+            reef_compare.init_schema(con)
             columns = {row["name"] for row in con.execute("PRAGMA table_info(documents)")}
             migrating_category = "category" not in columns
             if migrating_category:
@@ -341,6 +342,15 @@ class ArchiveStore:
 
     def mail_history(self, owner: str) -> list[dict]:
         return mail.history(self, owner)
+
+    def compare_manifest(self, category: str, secondary: str, titles: bool = True, keywords: bool = True) -> dict:
+        return reef_compare.manifest(self, category, secondary, show_titles=titles, show_keywords=keywords)
+
+    def compare_reef(self, owner: str, category: str, secondary: str, peer: dict) -> dict:
+        return reef_compare.compare(self, owner, category, secondary, peer)
+
+    def compare_history(self, owner: str) -> list[dict]:
+        return reef_compare.history(self, owner)
 
     def get_dna(self, doc_id: int) -> dict | None:
         return dna.get_result(self, doc_id)
