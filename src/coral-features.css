@@ -16,6 +16,12 @@
 .fish-tooltip span { color: #ffdcb8; }
 .fish-tooltip small { color: #cee6df; line-height: 1.5; }
 .analysis-panel, .merge-panel { min-width: 0; display: flex; flex-direction: column; height: 100%; }
+.analysis-tabs{overflow-x:auto;flex-wrap:nowrap;scrollbar-width:thin}
+.dna-metrics,.dna-rates{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:12px 0}
+.dna-metrics>div,.dna-rates>div{display:grid;gap:3px;padding:10px;border:1px solid #dceae2;border-radius:8px;background:#f8fbf6;color:#356976}
+.dna-metrics strong,.dna-rates strong{font-size:17px;color:#17586a}.dna-metrics span,.dna-rates span,.dna-rates small{font-size:10px}
+.dna-evidence{display:grid;gap:5px;margin:9px 0;padding:10px;border-left:3px solid #9accc1;background:#f6faf6}.dna-evidence p{margin:0;white-space:pre-wrap}.dna-evidence small{color:#648b8c}.dna-evidence button{justify-self:start}
+.coral-dna-review{fill:#ffbd73;font-size:20px;font-weight:900;paint-order:stroke;stroke:#17495d;stroke-width:3px;pointer-events:none}
 .analysis-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .analysis-heading .icon-button { font-size: 24px; line-height: 1; }
 .analysis-panel h3, .merge-panel h3 { margin: 10px 0 8px; font-size: clamp(15px, 1.5vw, 21px); overflow-wrap: anywhere; color: #174f61; }
