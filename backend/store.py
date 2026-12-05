@@ -23,7 +23,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import ai, classification, dna, evolution, insights
+from . import ai, classification, dna, evolution, insights, mail
 from .extract import Extracted, decode_text, extract_file, extract_html
 
 
@@ -177,6 +177,7 @@ class ArchiveStore:
             """)
             dna.init_schema(con)
             evolution.init_schema(con)
+            mail.init_schema(con)
             columns = {row["name"] for row in con.execute("PRAGMA table_info(documents)")}
             migrating_category = "category" not in columns
             if migrating_category:
@@ -211,6 +212,7 @@ class ArchiveStore:
             con.execute("UPDATE merge_jobs SET status='queued', updated_at=? WHERE status='processing'", (now(),))
             con.execute("UPDATE document_insights SET status='queued', updated_at=? WHERE status='processing'", (now(),))
             con.execute("UPDATE classification_batches SET status='queued', updated_at=? WHERE status='processing'", (now(),))
+            con.execute("UPDATE mail_send_history SET status='needs_review', error='서버 재시작 전 메일 서버 접수 여부를 확인해야 합니다.', updated_at=? WHERE status='processing'", (now(),))
 
     def _write_blob(self, data: bytes) -> tuple[str, Path]:
         digest = hashlib.sha256(data).hexdigest()
@@ -312,7 +314,33 @@ class ArchiveStore:
             return True
         if self.process_enrichment_next():
             return True
+        if mail.process_next(self):
+            return True
         return dna.process_next(self)
+
+    def mail_status(self, owner: str) -> dict:
+        return mail.status(self, owner)
+
+    def mail_connect_naver(self, owner: str, address: str, app_password: str) -> dict:
+        return mail.connect_naver(self, owner, address, app_password)
+
+    def mail_gmail_start(self, owner: str) -> str:
+        return mail.gmail_start(self, owner)
+
+    def mail_gmail_callback(self, owner: str, state: str, code: str) -> dict:
+        return mail.gmail_callback(self, owner, state, code)
+
+    def mail_disconnect(self, owner: str, provider: str) -> dict:
+        return mail.disconnect(self, owner, provider)
+
+    def mail_test_connection(self, owner: str, provider: str) -> dict:
+        return mail.test_connection(self, owner, provider)
+
+    def mail_queue(self, owner: str, body: dict) -> dict:
+        return mail.queue_send(self, owner, body)
+
+    def mail_history(self, owner: str) -> list[dict]:
+        return mail.history(self, owner)
 
     def get_dna(self, doc_id: int) -> dict | None:
         return dna.get_result(self, doc_id)

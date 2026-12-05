@@ -14,6 +14,12 @@ services:
       OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4.1-mini}
+      CORAL_MAIL_ENABLED: ${CORAL_MAIL_ENABLED:-0}
+      CORAL_MAIL_OWNER_EMAIL: ${CORAL_MAIL_OWNER_EMAIL:-}
+      CORAL_MAIL_KEY: ${CORAL_MAIL_KEY:-}
+      CORAL_GMAIL_CLIENT_ID: ${CORAL_GMAIL_CLIENT_ID:-}
+      CORAL_GMAIL_CLIENT_SECRET: ${CORAL_GMAIL_CLIENT_SECRET:-}
+      CORAL_GMAIL_REDIRECT_URI: ${CORAL_GMAIL_REDIRECT_URI:-}
     volumes:
       - archive_data:/data
     restart: unless-stopped

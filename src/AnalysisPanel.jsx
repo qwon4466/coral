@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import DnaPanel from './DnaPanel.jsx'
+import { openShare } from './shareEvent.js'
 
 const statusName = { queued: '분석 대기', processing: '분석 중', ready: '분석 완료', failed: '분석 실패', partial: '일부 추출', unsupported: '원본만 보관', review: '분류 검토 필요', legacy: '기존 분류', confirmed: '사용자 확정' }
 const dateText = value => value ? new Date(value).toLocaleDateString('ko-KR') : ''
@@ -89,7 +90,7 @@ export default function AnalysisPanel({ id, fallback, categories, request, onClo
       <h3 title={doc.original_name || doc.title}>{doc.original_name || doc.title || fallback?.label}</h3>
       <div className="analysis-meta"><span>{details.document_type || doc.tertiary_category || doc.mime?.split('/').pop()?.toUpperCase() || '문서'}</span><span>{dateText(doc.created_at)}</span><span className={`status ${currentStatus}`}>{statusName[currentStatus] || currentStatus}</span></div>
       <div className="analysis-path-label" title={pathLabel}>{pathLabel}</div>
-      <div className="analysis-links"><a href={`/api/documents/${id}/file`} target="_blank" rel="noreferrer">원본 열기 ↗</a>{doc.source_url && <a href={doc.source_url} target="_blank" rel="noreferrer">원래 웹페이지 ↗</a>}<button onClick={() => changeTab('classification')}>카테고리 수정</button></div>
+      <div className="analysis-links"><a href={`/api/documents/${id}/file`} target="_blank" rel="noreferrer">원본 열기 ↗</a>{doc.source_url && <a href={doc.source_url} target="_blank" rel="noreferrer">원래 웹페이지 ↗</a>}<button onClick={() => openShare([{ id, title: doc.title || doc.original_name }], doc.title || doc.original_name)}>이메일 공유</button><button onClick={() => changeTab('classification')}>카테고리 수정</button></div>
     </div>
     <div className="tabs analysis-tabs" role="tablist" aria-label="문서 분석">
       {[['summary', '요약'], ['words', '단어 빈도수'], ['related', '연관 문서'], ['dna', 'DNA 분석'], ['classification', '분류 관리']].map(([key, label]) => <button key={key} role="tab" aria-selected={tab === key} className={tab === key ? 'active' : ''} onClick={() => changeTab(key)}>{label}</button>)}

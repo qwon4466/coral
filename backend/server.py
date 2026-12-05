@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import hmac
+import html
 import mimetypes
 import os
 import re
@@ -15,7 +16,7 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import access, ai
+from . import access, ai, mail
 from .store import ArchiveStore, MAX_FILE_BYTES
 
 
@@ -48,7 +49,15 @@ class Handler(BaseHTTPRequestHandler):
         return True
 
     def log_message(self, format, *args):
+        if "/api/mail/gmail/callback" in self.path:
+            return  # OAuth authorization codes and state must never enter request logs.
         print(f"{self.address_string()} - {format % args}", flush=True)
+
+    def _mail_owner(self):
+        owner = mail.owner_email()
+        if access.identity(self.headers.get("Cf-Access-Jwt-Assertion")) != owner:
+            raise PermissionError("메일 기능은 Cloudflare Access로 확인된 소유자만 사용할 수 있습니다.")
+        return owner
 
     def _headers(self, status=200, kind="application/json; charset=utf-8", length=None, extra=None):
         self.send_response(status)
@@ -104,7 +113,21 @@ class Handler(BaseHTTPRequestHandler):
             if route == "/api/jobs":
                 return self._json({"jobs": store.jobs()})
             if route == "/api/settings":
-                return self._json({"provider": os.getenv("AI_PROVIDER", "none"), "model": os.getenv("AI_MODEL") or os.getenv("OPENAI_MODEL", ""), "data_path": str(store.root), "max_file_mb": MAX_FILE_BYTES // 1024 // 1024})
+                return self._json({"provider": os.getenv("AI_PROVIDER", "none"), "model": os.getenv("AI_MODEL") or os.getenv("OPENAI_MODEL", ""), "data_path": str(store.root), "max_file_mb": MAX_FILE_BYTES // 1024 // 1024,
+                    "mail_available": os.getenv("CORAL_MAIL_ENABLED") == "1" and access.required() and bool(os.getenv("CORAL_MAIL_OWNER_EMAIL")) and bool(os.getenv("CORAL_MAIL_KEY"))})
+            if route == "/api/mail/status":
+                return self._json(store.mail_status(self._mail_owner()))
+            if route == "/api/mail/history":
+                return self._json({"history": store.mail_history(self._mail_owner())})
+            if route == "/api/mail/gmail/start":
+                return self._json({"url": store.mail_gmail_start(self._mail_owner())})
+            if route == "/api/mail/gmail/callback":
+                owner = self._mail_owner()
+                result = store.mail_gmail_callback(owner, query.get("state", [""])[0], query.get("code", [""])[0])
+                payload = f"<!doctype html><meta charset='utf-8'><title>CORAL 메일 연동</title><p>{html.escape(result['address'])} Gmail 연결 완료</p><a href='/'>CORAL로 돌아가기</a>".encode("utf-8")
+                self._headers(200, "text/html; charset=utf-8", len(payload), {"Content-Security-Policy": "default-src 'none'; style-src 'self'"})
+                self.wfile.write(payload)
+                return
             if route == "/api/categories":
                 return self._json({"categories": store.list_categories()})
             if route == "/api/reefs/evolution":
@@ -170,6 +193,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._static(route)
         except (ValueError, TypeError) as exc:
             return self._error(exc, 400)
+        except PermissionError as exc:
+            return self._error(exc, 403)
         except Exception as exc:
             return self._error(f"서버 오류: {str(exc)[:200]}", 500)
 
@@ -192,6 +217,18 @@ class Handler(BaseHTTPRequestHandler):
             if route == "/api/files":
                 name = urllib.parse.unquote(self.headers.get("X-Filename", "업로드 파일"))
                 return self._json(store.add_file(name, self._body()), 201)
+            if route == "/api/mail/naver/connect":
+                owner = self._mail_owner(); body = self._request_json()
+                return self._json(store.mail_connect_naver(owner, str(body.get("address") or ""), str(body.get("app_password") or "")))
+            if route == "/api/mail/disconnect":
+                owner = self._mail_owner(); body = self._request_json()
+                return self._json(store.mail_disconnect(owner, str(body.get("provider") or "")))
+            if route == "/api/mail/test":
+                owner = self._mail_owner(); body = self._request_json()
+                return self._json(store.mail_test_connection(owner, str(body.get("provider") or "")))
+            if route == "/api/mail/send":
+                owner = self._mail_owner()
+                return self._json(store.mail_queue(owner, self._request_json()), 202)
             match = re.fullmatch(r"/api/documents/(\d+)/replace", route)
             if match:
                 name = urllib.parse.unquote(self.headers.get("X-Filename", "교체 파일"))
@@ -249,6 +286,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._error("API 경로를 찾지 못했습니다.", 404)
         except (ValueError, TypeError) as exc:
             return self._error(exc, 400)
+        except PermissionError as exc:
+            return self._error(exc, 403)
         except Exception as exc:
             return self._error(f"서버 오류: {str(exc)[:200]}", 500)
 

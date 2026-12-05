@@ -52,6 +52,12 @@ class HttpTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertTrue(json.loads(body)['sources'])
 
+    def test_mail_routes_fail_closed_without_owner_access(self):
+        status, _, _ = self.call('/api/mail/status')
+        self.assertEqual(status, 403)
+        status, _, _ = self.call('/api/mail/send', 'POST', b'{}', {'Content-Type': 'application/json'})
+        self.assertEqual(status, 403)
+
     def test_analysis_merge_preview_download_and_saved_document_http_flow(self):
         ids = []
         for title, content in [('첫', '브랜드 캠페인 첫 번째 원문이다.'), ('둘째', '브랜드 캠페인 두 번째 원문이다.')]:
