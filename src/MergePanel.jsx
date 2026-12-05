@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import EvolutionPanel from './EvolutionPanel.jsx'
-import { openShare } from './shareEvent.js'
+import { openCompare, openShare } from './shareEvent.js'
 
 const MODES = [
   { id: 'simple', label: '단순 병합', help: '추출된 본문을 순서대로 결합' },
@@ -52,7 +52,7 @@ export default function MergePanel({ reef, request, onClose, onOpenTab, onOpenDo
     } catch (error) { notify(error.message, true) } finally { setBusy(false) }
   }
   if (showEvolution) return <EvolutionPanel reef={reef} request={request} onOpenDocument={onOpenDocument} notify={notify} onClose={() => setShowEvolution(false)} />
-  return <div className="merge-panel"><div className="analysis-heading"><span className="eyebrow">CORAL EXPLORER · REEF</span><button className="icon-button" onClick={onClose} aria-label="산호초 패널 닫기">×</button></div><h3>{reef.node.label} 산호초</h3><p>{reef.node.primary_category || reef.node.category} / {reef.node.label} · 자료 {unique.length}개</p><div className="merge-actions"><button className="secondary small" onClick={onOpenTab}>새 탭으로 열기</button><button className="secondary small" onClick={() => openShare(unique.map(node => ({ id: node.document_id, title: node.label })), reef.node.label)}>산호초 이메일 공유</button>{(reef.node.primary_category || reef.node.category) === '작업' && <button className="secondary small" onClick={() => setShowEvolution(true)}>Evolution 발전 과정</button>}</div>
+  return <div className="merge-panel"><div className="analysis-heading"><span className="eyebrow">CORAL EXPLORER · REEF</span><button className="icon-button" onClick={onClose} aria-label="산호초 패널 닫기">×</button></div><h3>{reef.node.label} 산호초</h3><p>{reef.node.primary_category || reef.node.category} / {reef.node.label} · 자료 {unique.length}개</p><div className="merge-actions"><button className="secondary small" onClick={onOpenTab}>새 탭으로 열기</button><button className="secondary small" onClick={() => openCompare(reef.node.id)}>산호초 비교</button><button className="secondary small" onClick={() => openShare(unique.map(node => ({ id: node.document_id, title: node.label })), reef.node.label)}>산호초 이메일 공유</button>{(reef.node.primary_category || reef.node.category) === '작업' && <button className="secondary small" onClick={() => setShowEvolution(true)}>Evolution 발전 과정</button>}</div>
     <div className="merge-actions"><button className="secondary small" onClick={() => setSelected(unique.map(node => node.document_id))}>전체 선택</button><button className="secondary small" onClick={() => setSelected([])}>선택 해제</button></div>
     <div className="merge-documents">{unique.map(node => <label key={node.id}><input type="checkbox" checked={selected.includes(node.document_id)} onChange={() => toggle(node.document_id)} /><span>{node.label}</span><small>{node.topics?.[0] || '일반 자료'}</small></label>)}</div>
     {selected.length > 0 && <div className="merge-order"><small>병합 순서</small>{selected.map((id, index) => <div key={id}><span>{index + 1}. {unique.find(node => node.document_id === id)?.label}</span><button disabled={!index} onClick={() => move(index, -1)} aria-label="위로 이동">↑</button><button disabled={index === selected.length - 1} onClick={() => move(index, 1)} aria-label="아래로 이동">↓</button></div>)}</div>}

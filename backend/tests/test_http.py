@@ -55,6 +55,8 @@ class HttpTests(unittest.TestCase):
     def test_mail_routes_fail_closed_without_owner_access(self):
         status, _, _ = self.call('/api/mail/status')
         self.assertEqual(status, 403)
+        status, _, _ = self.call('/api/reef-compare/manifest?category=school&secondary=course')
+        self.assertEqual(status, 403)
         status, _, _ = self.call('/api/mail/send', 'POST', b'{}', {'Content-Type': 'application/json'})
         self.assertEqual(status, 403)
 

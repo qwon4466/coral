@@ -16,7 +16,7 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import access, ai, mail
+from . import access, ai, mail, reef_compare
 from .store import ArchiveStore, MAX_FILE_BYTES
 
 
@@ -57,6 +57,12 @@ class Handler(BaseHTTPRequestHandler):
         owner = mail.owner_email()
         if access.identity(self.headers.get("Cf-Access-Jwt-Assertion")) != owner:
             raise PermissionError("메일 기능은 Cloudflare Access로 확인된 소유자만 사용할 수 있습니다.")
+        return owner
+
+    def _compare_owner(self):
+        owner = reef_compare.owner_email()
+        if access.identity(self.headers.get("Cf-Access-Jwt-Assertion")) != owner:
+            raise PermissionError("산호초 비교는 Cloudflare Access로 확인된 소유자만 사용할 수 있습니다.")
         return owner
 
     def _headers(self, status=200, kind="application/json; charset=utf-8", length=None, extra=None):
@@ -114,7 +120,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"jobs": store.jobs()})
             if route == "/api/settings":
                 return self._json({"provider": os.getenv("AI_PROVIDER", "none"), "model": os.getenv("AI_MODEL") or os.getenv("OPENAI_MODEL", ""), "data_path": str(store.root), "max_file_mb": MAX_FILE_BYTES // 1024 // 1024,
-                    "mail_available": os.getenv("CORAL_MAIL_ENABLED") == "1" and access.required() and bool(os.getenv("CORAL_MAIL_OWNER_EMAIL")) and bool(os.getenv("CORAL_MAIL_KEY"))})
+                    "mail_available": os.getenv("CORAL_MAIL_ENABLED") == "1" and access.required() and bool(os.getenv("CORAL_MAIL_OWNER_EMAIL")) and bool(os.getenv("CORAL_MAIL_KEY")),
+                    "compare_available": os.getenv("CORAL_COMPARE_ENABLED") == "1" and access.required() and bool(os.getenv("CORAL_COMPARE_OWNER_EMAIL"))})
+            if route == "/api/reef-compare/manifest":
+                self._compare_owner()
+                return self._json(store.compare_manifest(query.get("category", [""])[0], query.get("secondary", [""])[0],
+                    query.get("titles", ["1"])[0] == "1", query.get("keywords", ["1"])[0] == "1"))
+            if route == "/api/reef-compare/history":
+                return self._json({"history": store.compare_history(self._compare_owner())})
             if route == "/api/mail/status":
                 return self._json(store.mail_status(self._mail_owner()))
             if route == "/api/mail/history":
@@ -229,6 +242,10 @@ class Handler(BaseHTTPRequestHandler):
             if route == "/api/mail/send":
                 owner = self._mail_owner()
                 return self._json(store.mail_queue(owner, self._request_json()), 202)
+            if route == "/api/reef-compare":
+                owner = self._compare_owner(); body = self._request_json()
+                return self._json(store.compare_reef(owner, str(body.get("category") or ""),
+                    str(body.get("secondary") or ""), body.get("peer_manifest")))
             match = re.fullmatch(r"/api/documents/(\d+)/replace", route)
             if match:
                 name = urllib.parse.unquote(self.headers.get("X-Filename", "교체 파일"))
