@@ -99,3 +99,15 @@ def verify(token: str | None) -> bool:
         return True
     except (ValueError, TypeError, KeyError, OverflowError, InvalidSignature, OSError, UnicodeDecodeError, binascii.Error):
         return False
+
+
+def identity(token: str | None) -> str | None:
+    """Return the signed Access email only after full JWT verification."""
+    if not verify(token):
+        return None
+    try:
+        claims = json.loads(_decoded(token.split(".")[1]))
+        email = claims.get("email")
+        return email.casefold() if isinstance(email, str) and email else None
+    except (ValueError, TypeError, IndexError, UnicodeDecodeError, binascii.Error):
+        return None
