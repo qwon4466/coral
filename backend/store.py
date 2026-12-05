@@ -23,7 +23,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import ai, classification, dna, insights
+from . import ai, classification, dna, evolution, insights
 from .extract import Extracted, decode_text, extract_file, extract_html
 
 
@@ -176,6 +176,7 @@ class ArchiveStore:
                 );
             """)
             dna.init_schema(con)
+            evolution.init_schema(con)
             columns = {row["name"] for row in con.execute("PRAGMA table_info(documents)")}
             migrating_category = "category" not in columns
             if migrating_category:
@@ -315,6 +316,15 @@ class ArchiveStore:
 
     def get_dna(self, doc_id: int) -> dict | None:
         return dna.get_result(self, doc_id)
+
+    def get_evolution(self, category: str, secondary: str) -> dict:
+        return evolution.timeline(self, category, secondary)
+
+    def reorder_evolution(self, category: str, secondary: str, ids: list[int]) -> dict:
+        return evolution.reorder(self, category, secondary, ids)
+
+    def compare_evolution(self, category: str, secondary: str, first_id: int, second_id: int) -> dict:
+        return evolution.compare_documents(self, category, secondary, first_id, second_id)
 
     def list_categories(self) -> list[dict]:
         with self.db() as con:

@@ -107,6 +107,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"provider": os.getenv("AI_PROVIDER", "none"), "model": os.getenv("AI_MODEL") or os.getenv("OPENAI_MODEL", ""), "data_path": str(store.root), "max_file_mb": MAX_FILE_BYTES // 1024 // 1024})
             if route == "/api/categories":
                 return self._json({"categories": store.list_categories()})
+            if route == "/api/reefs/evolution":
+                return self._json(store.get_evolution(query.get("category", [""])[0], query.get("secondary", [""])[0]))
             match = re.fullmatch(r"/api/reclassifications/(\d+)", route)
             if match:
                 result = store.get_classification_preview(int(match.group(1)))
@@ -219,6 +221,14 @@ class Handler(BaseHTTPRequestHandler):
                 body = self._request_json()
                 return self._json(store.add_category_alias(str(body.get("primary_category") or ""),
                                                            str(body.get("name") or ""), str(body.get("alias") or "")), 201)
+            if route == "/api/reefs/evolution/order":
+                body = self._request_json()
+                return self._json(store.reorder_evolution(str(body.get("category") or ""),
+                    str(body.get("secondary") or ""), body.get("document_ids")))
+            if route == "/api/reefs/evolution/compare":
+                body = self._request_json()
+                return self._json(store.compare_evolution(str(body.get("category") or ""),
+                    str(body.get("secondary") or ""), int(body.get("first_id")), int(body.get("second_id"))))
             if route == "/api/merges":
                 body = self._request_json()
                 return self._json(store.create_merge(str(body.get("category") or ""), body.get("source_ids"),
