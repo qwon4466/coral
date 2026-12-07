@@ -10,6 +10,18 @@ def identify(body, catalog=None, proposal=None):
 
 
 class ClassificationTests(unittest.TestCase):
+    def test_lecture_slides_use_course_context_and_structured_titles(self):
+        text = 'Chapter 13. 다양한 입출력 함수\n컴퓨터정보공학부\n임헌국 교수\nsend & recv 함수와 소켓 입출력을 설명한다.'
+        result = classify(text, [{'text': text, 'locator': '1쪽'}], title='네트워크 프로그래밍_Chapter 13 (1)')
+        self.assertEqual((result['primary_category'], result['secondary_category']), ('학업', '과목 미확인'))
+        self.assertTrue(result['evidence'])
+        renamed = classify(text, [{'text': text, 'locator': '1쪽'}], title='개인 여행 계획_Chapter 13')
+        self.assertEqual((result['primary_category'], result['secondary_category']), (renamed['primary_category'], renamed['secondary_category']))
+        result = identify('14주차 1차시\n이승현 교수\n연합신학전문대학원\n학습 내용 소개: 바울과 예수 복음')
+        self.assertEqual(result['primary_category'], '학업')
+        self.assertEqual(result['secondary_category'], '과목 미확인')
+        self.assertTrue(result['review_required'])
+
     def test_purpose_over_keywords_and_filename_independence(self):
         examples = [
             ('과목명: 네트워크 보안\n대학 강의자료. 암호화와 인증 기술을 설명한다.', ('학업', '네트워크 보안', '강의자료')),

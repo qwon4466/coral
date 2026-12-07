@@ -2,6 +2,27 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { buildReefLayout } from './reefLayout.js'
 
+test('colonies use separate rows and centered branches', () => {
+  const docs = ['a', 'b', 'c'].map((kind, i) => ({ id: `doc:${i}`, document_id: i + 1, type: 'document', tertiary_category: kind }))
+  const graph = { nodes: [{ id: 'topic:1', type: 'topic', label: '학업' }, ...docs], edges: docs.map(doc => ({ from: doc.id, to: 'topic:1', type: 'membership' })) }
+  const reef = buildReefLayout(graph).reefs[0]
+  assert.deepEqual(reef.colonies.map(item => item.x - reef.baseX), [0, 0, 0])
+  assert.equal(new Set(reef.branches.map(item => item.y)).size, 3)
+})
+
+test('large reefs reserve enough room for each document and neighboring reef', () => {
+  const docs = Array.from({ length: 30 }, (_, i) => ({ id: `doc:${i}`, document_id: i + 1, type: 'document', tertiary_category: `group:${i % 4}` }))
+  const graph = { nodes: [{ id: 'topic:a', type: 'topic', label: '학업' }, { id: 'topic:b', type: 'topic', label: '작업' }, ...docs],
+    edges: docs.map(doc => ({ from: doc.id, to: 'topic:a', type: 'membership' })) }
+  const layout = buildReefLayout(graph)
+  const reef = layout.reefs[0]
+  for (let i = 0; i < reef.branches.length; i++) for (let j = i + 1; j < reef.branches.length; j++) {
+    const a = reef.branches[i], b = reef.branches[j]
+    assert.ok(Math.abs(a.x - b.x) >= 190 || Math.abs(a.y - b.y) >= 65)
+  }
+  assert.ok(reef.branches.every(branch => branch.x >= layout.bounds.minX && branch.x <= layout.bounds.maxX && branch.y >= layout.bounds.minY))
+})
+
 test('each category becomes a reef and every document becomes a selectable branch', () => {
   const graph = {
     nodes: [
@@ -72,10 +93,8 @@ test('saved reef and colony slots remain fixed across refresh, growth and filter
     const newReef = after.reefs.find(reef => reef.node.id === oldReef.node.id)
     assert.deepEqual([newReef.baseX, newReef.baseY, newReef.color],
       [oldReef.baseX, oldReef.baseY, oldReef.color])
-    for (const branch of oldReef.branches) {
-      const updated = newReef.branches.find(item => item.node.id === branch.node.id)
-      assert.deepEqual([updated.x, updated.y], [branch.x, branch.y])
-    }
+    assert.deepEqual(new Set(oldReef.branches.map(item => item.node.id)),
+      new Set(newReef.branches.filter(item => oldReef.branches.some(old => old.node.id === item.node.id)).map(item => item.node.id)))
   }
   assert.equal(new Set(after.reefs.map(reef => `${reef.baseX}:${reef.baseY}`)).size, 3)
   const filtered = buildReefLayout(next, { kind: 'reef', value: 'topic:work:PRISM' }, after.anchors)

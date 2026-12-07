@@ -3,9 +3,12 @@
 const MAX_UPLOAD_BYTES = 90 * 1024 * 1024;
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     if (!env.ARCHIVE_ORIGIN || !env.ARCHIVE_PROXY_SECRET) {
       return new Response('서버 연결 설정이 없습니다.', { status: 503 });
+    }
+    if (env.ARCHIVE_REQUIRE_CF_ACCESS === '1' && !ctx?.access) {
+      return new Response('Cloudflare Access 인증이 필요합니다.', { status: 403 });
     }
 
     const url = new URL(request.url);
@@ -24,6 +27,9 @@ export default {
     const headers = new Headers(request.headers);
     headers.delete('Host');
     headers.delete('Cf-Access-Jwt-Assertion');
+    // The origin independently verifies the token signature, audience and expiry.
+    const accessJwt = request.headers.get('Cf-Access-Jwt-Assertion');
+    if (accessJwt) headers.set('Cf-Access-Jwt-Assertion', accessJwt);
     headers.delete('Cookie');
     headers.delete('Authorization');
     headers.delete('X-Archive-Proxy-Secret');

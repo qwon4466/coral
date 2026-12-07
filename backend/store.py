@@ -23,7 +23,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import ai, classification, dna, evolution, insights, mail, reef_compare
+from . import ai, classification, dna, evolution, insights, mail
 from .extract import Extracted, decode_text, extract_file, extract_html
 
 
@@ -178,7 +178,6 @@ class ArchiveStore:
             dna.init_schema(con)
             evolution.init_schema(con)
             mail.init_schema(con)
-            reef_compare.init_schema(con)
             columns = {row["name"] for row in con.execute("PRAGMA table_info(documents)")}
             migrating_category = "category" not in columns
             if migrating_category:
@@ -343,15 +342,6 @@ class ArchiveStore:
     def mail_history(self, owner: str) -> list[dict]:
         return mail.history(self, owner)
 
-    def compare_manifest(self, category: str, secondary: str, titles: bool = True, keywords: bool = True) -> dict:
-        return reef_compare.manifest(self, category, secondary, show_titles=titles, show_keywords=keywords)
-
-    def compare_reef(self, owner: str, category: str, secondary: str, peer: dict) -> dict:
-        return reef_compare.compare(self, owner, category, secondary, peer)
-
-    def compare_history(self, owner: str) -> list[dict]:
-        return reef_compare.history(self, owner)
-
     def get_dna(self, doc_id: int) -> dict | None:
         return dna.get_result(self, doc_id)
 
@@ -425,7 +415,7 @@ class ArchiveStore:
                 extracted.warning = (extracted.warning + " · " if extracted.warning else "") + "검색 본문은 앞 200만 글자를 저장했습니다. 단어 빈도는 추출된 전체 본문에서 계산했습니다."
             metadata = ai.analyze(title, content)
             classified = classification.classify(full_text, extracted.units, self.list_categories(),
-                                                 metadata.get("classification_proposal"))
+                                                 metadata.get("classification_proposal"), title=title)
             if item["category_locked"]:
                 classified.update(primary_category=item["category"], secondary_category=item["secondary_category"],
                                   tertiary_category=item["tertiary_category"], review_required=False,
@@ -659,7 +649,7 @@ class ArchiveStore:
                     if not metadata["classification_proposal"] and os.getenv("AI_PROVIDER", "none").lower() != "none" and current["raw_text"].strip():
                         metadata = ai.analyze(current["title"], current["raw_text"])
                     proposed = classification.classify(current["raw_text"], units, self.list_categories(),
-                                                       metadata.get("classification_proposal"))
+                                                       metadata.get("classification_proposal"), title=current["title"])
                     previews.append({"id": doc_id, "title": current["title"], "version": current["version"],
                                      "content_hash": hashlib.sha256(current["raw_text"].encode()).hexdigest(),
                                      "current": {"primary_category": current["category"],

@@ -1,8 +1,9 @@
 const PALETTE = ['#f2a99c', '#efc88e', '#b9d9c3', '#d9b8d5', '#8fd1d4', '#e8aebc']
 const CATEGORY_COLORS = { 학업: '#87c9e8', 작업: '#f3b09b', 개인: '#c8dca7', 기타: '#cabddd' }
-const CELL_WIDTH = 420
-const CELL_HEIGHT = 400
-const PER_TIER = 8
+const CELL_WIDTH = 680
+const PER_TIER = 3
+const BRANCH_SPACING_X = 190
+const BRANCH_SPACING_Y = 65
 const CATEGORY_ORDER = ['학업', '작업', '개인', '기타']
 
 const category = node => node.primary_category || node.category || node.label
@@ -89,6 +90,11 @@ export function buildReefLayout(graph, filter = '', savedAnchors = {}) {
     group.colonies = [...colonies].map(([label, members]) => ({ label, members }))
   }
   const anchors = assignReefAnchors(allGroups, savedAnchors)
+  // Allocate the same expandable cell size to every reef, so neighboring reefs
+  // and category rows remain separated even as any one reef grows.
+  const maxRows = Math.max(1, ...allGroups.map(group => group.colonies.reduce(
+    (total, colony) => total + Math.ceil(colony.members.length / PER_TIER), 0)))
+  const cellHeight = Math.max(400, 210 + maxRows * BRANCH_SPACING_Y)
   const selected = allGroups.filter(group => {
     if (!filter) return true
     if (typeof filter === 'string') return category(group.node) === filter || group.node.label === filter
@@ -102,17 +108,18 @@ export function buildReefLayout(graph, filter = '', savedAnchors = {}) {
     const slot = anchors.reefs[group.node.id]
     const col = slot, row = anchors.areas[category(group.node)]
     const baseX = (col + .5) * CELL_WIDTH
-    const baseY = (row + 1) * CELL_HEIGHT - 40
-    const colonies = group.colonies.map(colony => {
-      const index = anchors.colonies[slotKey(group.node.id, colony.label)]
-      const x = baseX + (index % 3 - 1) * 130
-      const y = baseY - 95 - Math.floor(index / 3) * 125
+    const baseY = (row + 1) * cellHeight - 40
+    let rowOffset = 0
+    const colonies = [...group.colonies].sort((a, b) => anchors.colonies[slotKey(group.node.id, a.label)] - anchors.colonies[slotKey(group.node.id, b.label)]).map(colony => {
+      const x = baseX
+      const y = baseY - 95 - rowOffset * BRANCH_SPACING_Y
       const branches = colony.members.map((node, position) => {
         const tier = Math.floor(position / PER_TIER), withinTier = position % PER_TIER
-        const slots = [0, -1, 1, -2, 2, -3, 3, -4]
-        return { node, x: x + slots[withinTier] * 16,
-          y: y - 42 - tier * 52 - (withinTier % 2) * 8, tier, position, colony: colony.label }
+        const count = Math.min(PER_TIER, colony.members.length - tier * PER_TIER)
+        return { node, x: x + (withinTier - (count - 1) / 2) * BRANCH_SPACING_X,
+          y: y - 42 - tier * BRANCH_SPACING_Y, tier, position, colony: colony.label }
       })
+      rowOffset += Math.ceil(colony.members.length / PER_TIER)
       return { ...colony, x, y, branches }
     })
     const allBranches = colonies.flatMap(colony => colony.branches)
@@ -130,7 +137,7 @@ export function buildReefLayout(graph, filter = '', savedAnchors = {}) {
   for (const reef of reefs) {
     const primary = category(reef.node)
     if (!zoneMap.has(primary)) zoneMap.set(primary, { primary, reefCount: 0, documentCount: 0, color: reef.zoneColor,
-      minX: reef.baseX - CELL_WIDTH / 2, maxX: reef.baseX + CELL_WIDTH / 2, labelY: reef.baseY - CELL_HEIGHT + 18 })
+      minX: reef.baseX - CELL_WIDTH / 2, maxX: reef.baseX + CELL_WIDTH / 2, labelY: reef.baseY - cellHeight + 18 })
     const zone = zoneMap.get(primary)
     zone.reefCount++
     zone.documentCount += reef.branches.length
@@ -138,12 +145,12 @@ export function buildReefLayout(graph, filter = '', savedAnchors = {}) {
     zone.maxX = Math.max(zone.maxX, reef.baseX + CELL_WIDTH / 2)
   }
   const occupied = reefs.map(reef => ({ minX: reef.baseX - CELL_WIDTH / 2, maxX: reef.baseX + CELL_WIDTH / 2,
-    minY: Math.min(reef.baseY - CELL_HEIGHT + 35, reef.topY - 35), maxY: reef.baseY + 75 }))
+    minY: Math.min(reef.baseY - cellHeight + 35, reef.topY - 35), maxY: reef.baseY + 75 }))
   const bounds = occupied.length ? {
     minX: Math.min(...occupied.map(item => item.minX)), maxX: Math.max(...occupied.map(item => item.maxX)),
     minY: Math.min(...occupied.map(item => item.minY), ...[...zoneMap.values()].map(zone => zone.labelY - 25)), maxY: Math.max(...occupied.map(item => item.maxY)),
-  } : { minX: 0, maxX: CELL_WIDTH, minY: 0, maxY: CELL_HEIGHT }
+  } : { minX: 0, maxX: CELL_WIDTH, minY: 0, maxY: cellHeight }
   return { reefs, relations, zones: [...zoneMap.values()], anchors, bounds,
-    width: Math.max(CELL_WIDTH, bounds.maxX - bounds.minX), height: Math.max(CELL_HEIGHT, bounds.maxY - bounds.minY),
+    width: Math.max(CELL_WIDTH, bounds.maxX - bounds.minX), height: Math.max(cellHeight, bounds.maxY - bounds.minY),
     documentCount: new Set(reefs.flatMap(reef => reef.branches.map(branch => branch.node.id))).size }
 }

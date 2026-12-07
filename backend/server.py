@@ -9,14 +9,16 @@ import mimetypes
 import os
 import re
 import shutil
+import socket
 import tempfile
 import threading
 import urllib.parse
+import zipfile
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import access, ai, mail, reef_compare
+from . import access, ai, mail
 from .store import ArchiveStore, MAX_FILE_BYTES
 
 
@@ -57,12 +59,6 @@ class Handler(BaseHTTPRequestHandler):
         owner = mail.owner_email()
         if access.identity(self.headers.get("Cf-Access-Jwt-Assertion")) != owner:
             raise PermissionError("메일 기능은 Cloudflare Access로 확인된 소유자만 사용할 수 있습니다.")
-        return owner
-
-    def _compare_owner(self):
-        owner = reef_compare.owner_email()
-        if access.identity(self.headers.get("Cf-Access-Jwt-Assertion")) != owner:
-            raise PermissionError("산호초 비교는 Cloudflare Access로 확인된 소유자만 사용할 수 있습니다.")
         return owner
 
     def _headers(self, status=200, kind="application/json; charset=utf-8", length=None, extra=None):
@@ -120,14 +116,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"jobs": store.jobs()})
             if route == "/api/settings":
                 return self._json({"provider": os.getenv("AI_PROVIDER", "none"), "model": os.getenv("AI_MODEL") or os.getenv("OPENAI_MODEL", ""), "data_path": str(store.root), "max_file_mb": MAX_FILE_BYTES // 1024 // 1024,
-                    "mail_available": os.getenv("CORAL_MAIL_ENABLED") == "1" and access.required() and bool(os.getenv("CORAL_MAIL_OWNER_EMAIL")) and bool(os.getenv("CORAL_MAIL_KEY")),
-                    "compare_available": os.getenv("CORAL_COMPARE_ENABLED") == "1" and access.required() and bool(os.getenv("CORAL_COMPARE_OWNER_EMAIL"))})
-            if route == "/api/reef-compare/manifest":
-                self._compare_owner()
-                return self._json(store.compare_manifest(query.get("category", [""])[0], query.get("secondary", [""])[0],
-                    query.get("titles", ["1"])[0] == "1", query.get("keywords", ["1"])[0] == "1"))
-            if route == "/api/reef-compare/history":
-                return self._json({"history": store.compare_history(self._compare_owner())})
+                    "mail_available": os.getenv("CORAL_MAIL_ENABLED") == "1" and access.required() and bool(os.getenv("CORAL_MAIL_OWNER_EMAIL")) and bool(os.getenv("CORAL_MAIL_KEY"))})
             if route == "/api/mail/status":
                 return self._json(store.mail_status(self._mail_owner()))
             if route == "/api/mail/history":
@@ -227,6 +216,30 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         route = urllib.parse.urlparse(self.path).path
         try:
+            if route == "/api/documents/download-zip":
+                body = self._request_json()
+                try:
+                    ids = list(dict.fromkeys(int(value) for value in body.get("document_ids", [])))
+                except (TypeError, ValueError) as exc:
+                    raise ValueError("자료 목록을 확인해 주세요.") from exc
+                if not ids or len(ids) > 100:
+                    raise ValueError("자료를 1~100개 선택해 주세요.")
+                with tempfile.TemporaryDirectory() as tmp:
+                    target = Path(tmp) / "coral-selected.zip"
+                    with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED, allowZip64=True) as archive:
+                        for doc_id in ids:
+                            info = store.file_info(doc_id)
+                            if not info:
+                                raise ValueError("선택한 자료를 찾을 수 없습니다.")
+                            path, name, _ = info
+                            if not path.is_file():
+                                raise ValueError("선택한 원본 파일을 찾을 수 없습니다.")
+                            archive.write(path, f"{doc_id}_{Path(name).name}")
+                    self._headers(200, "application/zip", target.stat().st_size,
+                                  {"Content-Disposition": 'attachment; filename="coral-selected.zip"'})
+                    with target.open("rb") as file:
+                        shutil.copyfileobj(file, self.wfile)
+                return
             if route == "/api/files":
                 name = urllib.parse.unquote(self.headers.get("X-Filename", "업로드 파일"))
                 return self._json(store.add_file(name, self._body()), 201)
@@ -242,10 +255,6 @@ class Handler(BaseHTTPRequestHandler):
             if route == "/api/mail/send":
                 owner = self._mail_owner()
                 return self._json(store.mail_queue(owner, self._request_json()), 202)
-            if route == "/api/reef-compare":
-                owner = self._compare_owner(); body = self._request_json()
-                return self._json(store.compare_reef(owner, str(body.get("category") or ""),
-                    str(body.get("secondary") or ""), body.get("peer_manifest")))
             match = re.fullmatch(r"/api/documents/(\d+)/replace", route)
             if match:
                 name = urllib.parse.unquote(self.headers.get("X-Filename", "교체 파일"))
@@ -325,6 +334,14 @@ class Handler(BaseHTTPRequestHandler):
         return self._json({"deleted": True}) if store.delete_document(int(match.group(1))) else self._error("자료를 찾지 못했습니다.", 404)
 
 
+class IPv6LoopbackHTTPServer(ThreadingHTTPServer):
+    address_family = socket.AF_INET6
+
+    def server_bind(self):
+        self.socket.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
+        super().server_bind()
+
+
 def run():
     if access.required():
         access.configuration()
@@ -340,13 +357,27 @@ def run():
 
     threading.Thread(target=worker, daemon=True, name="archive-worker").start()
     httpd = ThreadingHTTPServer((bind, port), Handler)
-    print(f"Coral: http://{bind}:{port}", flush=True)
+    ipv6_httpd = None
+    if bind == "127.0.0.1" and os.getenv("ARCHIVE_DUAL_LOOPBACK") == "1":
+        try:
+            ipv6_httpd = IPv6LoopbackHTTPServer(("::1", port), Handler)
+        except OSError:
+            httpd.server_close()
+            raise
+        threading.Thread(target=ipv6_httpd.serve_forever, daemon=True, name="archive-ipv6-loopback").start()
+    addresses = f"http://{bind}:{port}"
+    if ipv6_httpd:
+        addresses += f" and http://[::1]:{port}"
+    print(f"Coral: {addresses}", flush=True)
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
         stop.set()
+        if ipv6_httpd:
+            ipv6_httpd.shutdown()
+            ipv6_httpd.server_close()
         httpd.server_close()
 
 

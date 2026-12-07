@@ -130,9 +130,9 @@ def analyze(title: str, content: str) -> dict:
             "summary, highlights(문자열 배열), tags(문자열 배열), evidence(원문에서 그대로 인용한 짧은 문구 배열), "
             "classification_confidence(0~1), review_required(불리언)을 담아라. "
             "문서의 작성 목적과 실제 사용 용도를 우선하라. 대학 캡스톤 프로젝트의 계획·개발·결과 문서는 작업이다. "
-            "파일명은 참고만 하고 본문과 다르면 본문을 따른다. 확인되지 않은 과목명·프로젝트명은 만들지 않는다. "
+            "분류는 본문만 사용한다. 확인되지 않은 과목명·프로젝트명은 만들지 않는다. "
             "요약은 근거 있는 2~5문장, 주요 내용은 3~5개다.",
-            f"파일명(보조): {title}\n추출 본문 또는 구간별 분석:\n{model_input}",
+            f"추출 본문 또는 구간별 분석:\n{model_input}",
         ))
         if not isinstance(result, dict) or any(not isinstance(result.get(key, []), list) for key in ("tags", "highlights", "categories", "evidence")):
             raise ValueError("AI 분석 결과의 JSON 필드 형식이 올바르지 않습니다.")

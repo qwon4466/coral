@@ -133,11 +133,12 @@ export default function CoralMap({ graph, activeTopic = '', focusId, selectedDoc
   const [tabState, setTabState] = useState(() => {
     try {
       const restored = restoreReefTabs(localStorage.getItem('coral.reef-tabs.v1'))
-      return localStorage.getItem('coral.reef-anchors.v3') ? restored : { ...restored,
+      return localStorage.getItem('coral.reef-layout.v4') ? restored : { ...restored,
         tabs: restored.tabs.map(tab => ({ ...tab, camera: null })) }
     } catch { return initialReefTabs() }
   })
   const latestTabs = useRef(tabState)
+  useEffect(() => { try { localStorage.setItem('coral.reef-layout.v4', '1') } catch { /* Storage may be disabled. */ } }, [])
   latestTabs.current = tabState
   const [animationsOn, setAnimationsOn] = useState(true)
   const [explorerOpen, setExplorerOpen] = useState(false)

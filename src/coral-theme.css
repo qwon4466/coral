@@ -3,7 +3,8 @@ body { background: #07364d; }
 .app-shell { background: radial-gradient(circle at 78% 8%, #1d6980 0, #0a4963 32%, #07364d 78%); }
 .sidebar { background: #fff9ed; border-color: #e7decf; box-shadow: 6px 0 28px #052b3a20; }
 .brand { color: #10435a; }
-.brand-mark { transform: none; display: grid; place-items: center; padding: 0; font-size: 25px; background: #d8efe9; border: 1px solid #add6d2; }
+.brand-mark { transform: none; display: grid; grid-template-columns: 1fr; place-items: center; padding: 0; font-size: 25px; background: #d8efe9; border: 1px solid #add6d2; }
+.brand-mark svg { width: 27px; height: 27px; display: block; }
 .brand strong { font-size: 18px; letter-spacing: .1em; }
 .brand small { color: #668c91; letter-spacing: .2em; }
 .sidebar-section-label, .sidebar .eyebrow { color: #7b9a9b; }

@@ -22,7 +22,9 @@ foreach ($line in Get-Content -LiteralPath $envFile) {
     }
 }
 $env:ARCHIVE_BIND = '127.0.0.1'
+$env:ARCHIVE_DUAL_LOOPBACK = '1'
 $env:ARCHIVE_DATA = Join-Path $project 'data'
+Remove-Item Env:SSLKEYLOGFILE -ErrorAction SilentlyContinue
 $localPackages = Join-Path $logDir 'python-packages'
 if (Test-Path -LiteralPath $localPackages) {
     $env:PYTHONPATH = if ($env:PYTHONPATH) { "$localPackages;$env:PYTHONPATH" } else { $localPackages }
@@ -35,7 +37,8 @@ if (-not $serverReady) {
 
 $tunnelRunning = Get-Process -Name 'cloudflared','cloudflared-codex' -ErrorAction SilentlyContinue
 if (-not $tunnelRunning) {
-    Start-Process -FilePath $tunnelExe -ArgumentList @('tunnel', 'run', '--token-file', $tokenFile) -WorkingDirectory $project -WindowStyle Hidden -RedirectStandardOutput (Join-Path $logDir 'tunnel.out.log') -RedirectStandardError (Join-Path $logDir 'tunnel.err.log')
+    $quotedTokenFile = '"' + $tokenFile + '"'
+    Start-Process -FilePath $tunnelExe -ArgumentList @('tunnel', 'run', '--token-file', $quotedTokenFile) -WorkingDirectory $project -WindowStyle Hidden -RedirectStandardOutput (Join-Path $logDir 'tunnel.out.log') -RedirectStandardError (Join-Path $logDir 'tunnel.err.log')
 }
 
 Add-Content -LiteralPath (Join-Path $logDir 'startup.log') -Value "$(Get-Date -Format o) Startup check complete"

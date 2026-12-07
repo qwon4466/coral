@@ -22,7 +22,7 @@ from cryptography.fernet import Fernet
 from . import access
 
 EMAIL = re.compile(r"^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)+$")
-MAX_ATTACHMENT = 12 * 1024 * 1024
+MAX_ATTACHMENT = 25 * 1024 * 1024
 MAX_DOCS = 20
 
 
@@ -261,7 +261,7 @@ def _package(store, ids: list[int], include_analysis: bool) -> bytes:
             if not path.is_file():
                 raise ValueError("원본 파일을 찾지 못했습니다.")
             if path.stat().st_size > MAX_ATTACHMENT:
-                raise ValueError("원본 파일이 12MB를 넘습니다. 작은 파일을 선택해 주세요.")
+                raise ValueError("원본 파일이 25MB를 넘습니다. 작은 파일을 선택해 주세요.")
             name = f"원본자료/{doc_id}_{Path(row['original_name']).name}"
             archive.write(path, name)
             metadata.append({"document_id": doc_id, "name": row["original_name"]})
@@ -269,11 +269,11 @@ def _package(store, ids: list[int], include_analysis: bool) -> bytes:
                 archive.writestr(f"AI분석자료/{doc_id}_요약.txt", row["summary"])
                 archive.writestr(f"AI분석자료/{doc_id}_단어빈도.json", insights.get(doc_id, {}).get("words_json", "{}"))
             if memory.tell() > MAX_ATTACHMENT:
-                raise ValueError("첨부 ZIP이 12MB를 넘습니다. 문서를 나누어 보내 주세요.")
+                raise ValueError("첨부 ZIP이 25MB를 넘습니다. 문서를 나누어 보내 주세요.")
         archive.writestr("coral_metadata.json", json.dumps({"documents": metadata}, ensure_ascii=False))
     result = memory.getvalue()
     if len(result) > MAX_ATTACHMENT:
-        raise ValueError("첨부 ZIP이 12MB를 넘습니다. 문서를 나누어 보내 주세요.")
+        raise ValueError("첨부 ZIP이 25MB를 넘습니다. 문서를 나누어 보내 주세요.")
     return result
 
 

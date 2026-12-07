@@ -121,8 +121,8 @@ def _reuse(primary: str, candidate: str, text: str, catalog: list[dict]) -> tupl
 
 
 def classify(content: str, units: list[dict], catalog: list[dict] | None = None,
-             model_result: dict | None = None) -> dict:
-    """Only extracted body and source units influence the automatic path."""
+             model_result: dict | None = None, title: str = "") -> dict:
+    """Classify using extracted content and supported model evidence."""
     text = unicodedata.normalize("NFKC", content or "")
     catalog = catalog or []
     if len(re.findall(r"[가-힣A-Za-z0-9]", text)) < 20:
@@ -153,6 +153,12 @@ def classify(content: str, units: list[dict], catalog: list[dict] | None = None,
     add("학업", r"교과목|과목명|강의명|수업\s*실습|교수자가\s*제공", 5)
     add("학업", r"중간\s*고사|기말\s*고사|시험\s*대비|문제\s*풀이", 5)
     add("학업", r"실습\s*결과\s*보고서|실습\s*과제|실습\s*자료", 4)
+    academic_context = re.search(r"교수|대학교|대학원|대학|학부|university", text, re.I)
+    course_sequence = re.search(r"\bchapter\s*\d+|제?\s*\d+\s*(?:주차|차시|강|장)", text, re.I)
+    if academic_context and (course_sequence or re.search(r"학습\s*(?:목표|내용)|강의|수업", text, re.I)):
+        add("학업", r"교수|대학교|대학원|대학|학부|university", 7)
+    elif course_sequence and re.search(r"학습\s*(?:목표|내용)|(?:함수|개념|기술)의\s*이해|학습\s*정리", text, re.I):
+        add("학업", r"학습\s*(?:목표|내용)|(?:함수|개념|기술)의\s*이해|학습\s*정리", 5)
     add("개인", r"여행\s*계획|여행\s*일정|숙소\s*예약|개인\s*여행", 8)
     add("개인", r"가계부|운동\s*기록|개인\s*일정|자기\s*계발|개인\s*메모", 7)
     add("개인", r"생활비|식단\s*기록|자격증\s*취득\s*계획", 4)

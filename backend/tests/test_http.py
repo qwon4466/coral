@@ -1,4 +1,6 @@
 import json
+import io
+import zipfile
 import http.client
 import tempfile
 import threading
@@ -11,6 +13,19 @@ from backend.store import ArchiveStore
 
 
 class HttpTests(unittest.TestCase):
+    def test_selected_documents_zip_contains_originals(self):
+        ids = []
+        for name, content in [('one.txt', b'first'), ('two.txt', b'second')]:
+            status, body, _ = self.call('/api/files', 'POST', content, {'X-Filename': name})
+            self.assertEqual(status, 201)
+            ids.append(json.loads(body)['id'])
+        status, body, headers = self.call('/api/documents/download-zip', 'POST', json.dumps({'document_ids': ids}).encode(), {'Content-Type': 'application/json'})
+        self.assertEqual(status, 200)
+        self.assertEqual(headers['Content-Type'], 'application/zip')
+        with zipfile.ZipFile(io.BytesIO(body)) as archive:
+            self.assertEqual(archive.read(f'{ids[0]}_one.txt'), b'first')
+            self.assertEqual(archive.read(f'{ids[1]}_two.txt'), b'second')
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.original_store = server.store
@@ -54,8 +69,6 @@ class HttpTests(unittest.TestCase):
 
     def test_mail_routes_fail_closed_without_owner_access(self):
         status, _, _ = self.call('/api/mail/status')
-        self.assertEqual(status, 403)
-        status, _, _ = self.call('/api/reef-compare/manifest?category=school&secondary=course')
         self.assertEqual(status, 403)
         status, _, _ = self.call('/api/mail/send', 'POST', b'{}', {'Content-Type': 'application/json'})
         self.assertEqual(status, 403)

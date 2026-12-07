@@ -58,6 +58,16 @@ class MailTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             mail.validate_email('victim@example.com\r\nBcc: attacker@example.com')
 
+    def test_attachment_limit_allows_more_than_old_12mb_and_rejects_oversize(self):
+        doc_id = self.store.add_file('large.bin', os.urandom(13 * 1024 * 1024))['id']
+        package = mail._package(self.store, [doc_id], False)
+        self.assertGreater(len(package), 12 * 1024 * 1024)
+        self.assertLess(len(package), mail.MAX_ATTACHMENT)
+        self.assertEqual(mail.status(self.store, self.owner)['max_attachment_mb'], 25)
+        with patch.object(mail, 'MAX_ATTACHMENT', len(package) - 1):
+            with self.assertRaisesRegex(ValueError, '25MB'):
+                mail._package(self.store, [doc_id], False)
+
     def test_gmail_oauth_state_pkce_and_verified_sender(self):
         env = {'CORAL_MAIL_KEY': Fernet.generate_key().decode(), 'CORAL_GMAIL_CLIENT_ID': 'client-id',
                'CORAL_GMAIL_CLIENT_SECRET': 'secret', 'CORAL_GMAIL_REDIRECT_URI': 'https://archive.example.com/api/mail/gmail/callback'}

@@ -36,6 +36,18 @@ test('forwards the path and private secret without browser credentials', async (
   assert.equal(state.forwarded.headers.get('Authorization'), null);
 });
 
+test('requires Worker Access and passes its signed assertion to the origin', async () => {
+  const state = setup();
+  state.env.ARCHIVE_REQUIRE_CF_ACCESS = '1';
+  const request = new Request('https://coral.example.workers.dev/api/mail/status', {
+    headers: { 'Cf-Access-Jwt-Assertion': 'signed-access-assertion' },
+  });
+  assert.equal((await worker.fetch(request, state.env, {})).status, 403);
+  assert.equal(state.forwarded, undefined);
+  assert.equal((await worker.fetch(request, state.env, { access: { aud: 'app-audience' } })).status, 200);
+  assert.equal(state.forwarded.headers.get('Cf-Access-Jwt-Assertion'), 'signed-access-assertion');
+});
+
 test('allows public mutations from the same origin', async () => {
   const state = setup();
   const request = new Request('https://coral.example.workers.dev/api/text', {
