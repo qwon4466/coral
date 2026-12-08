@@ -81,6 +81,17 @@ class HttpTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(json.loads(body)['primary_labels']['학업'], '공부 바다')
 
+    def test_reef_display_name_api(self):
+        doc = server.store.add_text('강의', '네트워크 강의에 대한 학습 자료입니다.')['id']
+        server.store.process_next()
+        server.store.update_document(doc, {'category': '학업', 'secondary_category': '네트워크보안'})
+        body = json.dumps({'primary_category': '학업', 'secondary_category': '네트워크보안', 'display_name': '보안 과목'}).encode()
+        status, _, _ = self.call('/api/reefs/display-name', 'POST', body, {'Content-Type': 'application/json'})
+        self.assertEqual(status, 200)
+        _, body, _ = self.call('/api/graph')
+        reef = next(node for node in json.loads(body)['nodes'] if node['id'] == 'topic:학업:네트워크보안')
+        self.assertEqual(reef['display_label'], '보안 과목')
+
     def test_analysis_merge_preview_download_and_saved_document_http_flow(self):
         ids = []
         for title, content in [('첫', '브랜드 캠페인 첫 번째 원문이다.'), ('둘째', '브랜드 캠페인 두 번째 원문이다.')]:

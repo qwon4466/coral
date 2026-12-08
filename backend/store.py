@@ -172,6 +172,12 @@ class ArchiveStore:
                     primary_category TEXT PRIMARY KEY,
                     display_name TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS reef_display_names (
+                    primary_category TEXT NOT NULL,
+                    secondary_category TEXT NOT NULL,
+                    display_name TEXT NOT NULL,
+                    PRIMARY KEY(primary_category, secondary_category)
+                );
                 CREATE TABLE IF NOT EXISTS classification_batches (
                     id INTEGER PRIMARY KEY AUTOINCREMENT, scope_json TEXT NOT NULL,
                     status TEXT NOT NULL DEFAULT 'queued', progress INTEGER NOT NULL DEFAULT 0,
@@ -377,6 +383,23 @@ class ArchiveStore:
                 raise ValueError("다른 대분류와 같은 이름은 사용할 수 없습니다.")
             con.execute("INSERT INTO category_display_names(primary_category,display_name) VALUES (?,?) ON CONFLICT(primary_category) DO UPDATE SET display_name=excluded.display_name", (primary, display_name))
         return {"primary_category": primary, "display_name": display_name}
+
+    def rename_reef_display(self, primary: str, secondary: str, display_name: str) -> dict:
+        primary, secondary, display_name = primary.strip(), secondary.strip(), display_name.strip()
+        if primary not in classification.PRIMARY or not secondary:
+            raise ValueError("산호초 분류를 확인해 주세요.")
+        if not display_name or len(display_name) > 40 or any(ord(c) < 32 for c in display_name):
+            raise ValueError("이름은 1~40자로 입력해 주세요.")
+        with self.lock, self.db() as con:
+            rows = con.execute("SELECT DISTINCT COALESCE(NULLIF(secondary_category,''),category) AS secondary FROM documents WHERE deleted_at IS NULL AND category=?", (primary,)).fetchall()
+            names = {row['secondary'] for row in rows}
+            if secondary not in names:
+                raise ValueError("산호초를 찾지 못했습니다.")
+            aliases = {row['secondary_category']: row['display_name'] for row in con.execute('SELECT secondary_category,display_name FROM reef_display_names WHERE primary_category=?', (primary,))}
+            if any(aliases.get(name, name).casefold() == display_name.casefold() for name in names if name != secondary):
+                raise ValueError("같은 큰 범주에 동일한 산호초 이름이 있습니다.")
+            con.execute("INSERT INTO reef_display_names(primary_category,secondary_category,display_name) VALUES (?,?,?) ON CONFLICT(primary_category,secondary_category) DO UPDATE SET display_name=excluded.display_name", (primary, secondary, display_name))
+        return {"primary_category": primary, "secondary_category": secondary, "display_name": display_name}
 
     @staticmethod
     def _register_category(con, primary: str, secondary: str, confirmed: bool = False) -> None:
@@ -1038,6 +1061,7 @@ class ArchiveStore:
     def graph(self, topic: str = "") -> dict:
         with self.db() as con:
             primary_labels = {row['primary_category']: row['display_name'] for row in con.execute('SELECT * FROM category_display_names')}
+            reef_labels = {(row['primary_category'], row['secondary_category']): row['display_name'] for row in con.execute('SELECT * FROM reef_display_names')}
             all_rows = con.execute("""SELECT d.id,d.title,d.original_name,d.category,d.secondary_category,d.tertiary_category,
                 d.classification_status,d.topics_json,d.status,d.created_at,d.updated_at,i.status AS analysis_status,
                 dna.result_json AS dna_json
@@ -1061,7 +1085,7 @@ class ArchiveStore:
         edges = []
         for primary, secondary in topics:
             reef_id = f"topic:{primary}" if primary == secondary else f"topic:{primary}:{secondary}"
-            nodes.append({"id": reef_id, "label": secondary, "primary_category": primary,
+            nodes.append({"id": reef_id, "label": secondary, "display_label": reef_labels.get((primary, secondary), secondary), "primary_category": primary,
                           "category": primary, "type": "topic", "count": topic_counts[(primary, secondary)]})
         clusters: dict[tuple[str, str], set[int]] = {}
         for doc in visible:

@@ -96,6 +96,24 @@ class ArchiveStoreTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.store.rename_primary_display('작업', '나의 공부')
 
+    def test_reef_display_rename_preserves_documents_and_scope(self):
+        first = self.store.add_text('첫 강의', '네트워크 강의에 관한 첫 번째 자료입니다.')['id']
+        self.store.process_next()
+        self.store.update_document(first, {'category': '학업', 'secondary_category': '네트워크보안'})
+        self.store.rename_reef_display('학업', '네트워크보안', '보안 수업')
+        second = self.store.add_text('다음 강의', '네트워크 강의에 관한 두 번째 자료입니다.')['id']
+        self.store.process_next()
+        self.store.update_document(second, {'category': '학업', 'secondary_category': '네트워크보안'})
+        reopened = ArchiveStore(self.temp.name)
+        graph = reopened.graph()
+        reef = next(node for node in graph['nodes'] if node['id'] == 'topic:학업:네트워크보안')
+        self.assertEqual(reef['display_label'], '보안 수업')
+        self.assertEqual(reef['count'], 2)
+        self.assertEqual(reopened.get_document(first)['secondary_category'], '네트워크보안')
+        self.assertEqual(reopened.get_document(second)['secondary_category'], '네트워크보안')
+        with self.assertRaises(ValueError):
+            self.store.rename_reef_display('학업', '없는 과목', '새 이름')
+
 
 if __name__ == '__main__':
     unittest.main()
