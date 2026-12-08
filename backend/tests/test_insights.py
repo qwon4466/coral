@@ -1,8 +1,10 @@
+import io
 import tempfile
 import unittest
 
-from backend.ai import fallback_metadata
-from backend.insights import word_counts
+from docx import Document
+from backend.ai import fallback_metadata, extractive_overview
+from backend.insights import word_counts, _text_chunks
 from backend.store import ArchiveStore
 
 
@@ -21,10 +23,50 @@ class InsightTests(unittest.TestCase):
         self.assertEqual(counts['ai'], 3)
         self.assertEqual(result['engine'], 'kiwipiepy')
 
+    def test_words_are_not_split_at_analyzer_chunk_boundary(self):
+        content = '산호 ' * 16666 + '브랜드가 브랜드를'
+        result = word_counts(content)
+        self.assertEqual(result['all']['브랜드'], 2)
+        self.assertEqual(''.join(_text_chunks(content)), content)
+
+    def test_new_docx_counts_extracted_body_and_persists_after_restart(self):
+        document = Document()
+        document.add_paragraph('브랜드가 브랜드를 브랜드에서 연구했다. AI ai Ai.')
+        document.add_paragraph('산호 산호')
+        payload = io.BytesIO()
+        document.save(payload)
+        doc_id = self.store.add_file('제목에만있는단어.docx', payload.getvalue())['id']
+        self.assertTrue(self.store.process_next())
+        analysis = self.store.get_analysis(doc_id)
+        self.assertEqual(analysis['status'], 'ready')
+        self.assertEqual(analysis['words']['engine'], 'kiwipiepy')
+        self.assertEqual(analysis['words']['count_version'], 2)
+        self.assertEqual(analysis['words']['all']['브랜드'], 3)
+        self.assertEqual(analysis['words']['all']['산호'], 2)
+        self.assertEqual(analysis['words']['all']['ai'], 3)
+        self.assertNotIn('제목에만있는단어', analysis['words']['all'])
+        self.assertIn('브랜드가 브랜드를', self.store.get_document(doc_id)['content'])
+        self.assertEqual(ArchiveStore(self.temp.name).get_analysis(doc_id)['words'], analysis['words'])
+
+    def test_separate_words_do_not_form_compounds_or_inflate_total(self):
+        result = word_counts('브랜드 사례 브랜드 사례 AI ai')
+        self.assertEqual(result['all']['브랜드'], 2)
+        self.assertEqual(result['all']['사례'], 2)
+        self.assertNotIn('브랜드사례', result['all'])
+        self.assertEqual(result['total_words'], 6)
+
     def test_local_summary_skips_table_of_contents_dot_leaders(self):
         metadata = fallback_metadata('프로젝트', '제1장 서론 ․․․․․․․․․․․․․․․․․․․․․․․․․․․․․․․․․․․․․․․․․․․․․․․․․․․․․․․․․․․․․․․․․․․\n이 프로젝트는 로봇을 활용하여 이동 경로를 기록한다.')
         self.assertIn('로봇을 활용', metadata['summary'])
         self.assertNotIn('․․․․', metadata['summary'])
+
+    def test_extractive_overview_covers_different_document_sections(self):
+        body = '\n'.join(['첫 번째 문단은 프로젝트의 목적을 설명합니다.', '두 번째 문단은 설계 과정과 구성 요소를 설명합니다.', '세 번째 문단은 개발 과정과 구현 방법을 설명합니다.', '마지막 문단은 시험 결과와 향후 계획을 설명합니다.'])
+        result = extractive_overview(body)
+        self.assertIn('첫 번째', result)
+        self.assertIn('마지막 문단', result)
+        for excerpt in result.split('\n\n'):
+            self.assertIn(excerpt, body)
 
     def test_ai_highlights_use_matching_source_excerpt_and_locator(self):
         details = self.store._make_details(

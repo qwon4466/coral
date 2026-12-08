@@ -34,20 +34,34 @@ def _valid(value: str) -> bool:
     return len(value) >= 2 and value not in STOP and not value.isdigit()
 
 
+def _text_chunks(text: str, limit: int = 50000):
+    """Avoid splitting ordinary words at the morphological analyzer's input boundary."""
+    start = 0
+    while start < len(text):
+        end = min(start + limit, len(text))
+        if end < len(text):
+            boundary = max(text.rfind(' ', start, end), text.rfind('\n', start, end), text.rfind('\t', start, end))
+            if boundary > start:
+                end = boundary + 1
+        yield text[start:end]
+        start = end
+
+
 def word_counts(content: str) -> dict:
     """Count actual occurrences in the entire extracted text, never model output."""
     normalized = unicodedata.normalize("NFKC", content or "")
     counts: Counter[str] = Counter()
+    total_words = 0
     for word in re.findall(r"[A-Za-z][A-Za-z0-9]*(?:[-_][A-Za-z0-9]+)*", normalized):
         word = word.casefold().replace("_", "-")
         if word.endswith("'s"):
             word = word[:-2]
         if _valid(word):
             counts[word] += 1
+            total_words += 1
     kiwi = _kiwi()
     if kiwi:
-        for chunk_start in range(0, len(normalized), 50000):
-            chunk = normalized[chunk_start:chunk_start + 50000]
+        for chunk in _text_chunks(normalized):
             previous = None
             for token in kiwi.tokenize(chunk):
                 word = unicodedata.normalize("NFKC", token.form).strip()
@@ -55,7 +69,8 @@ def word_counts(content: str) -> dict:
                     previous = None
                     continue
                 counts[word] += 1
-                if previous and token.start - previous[1] <= 1:
+                total_words += 1
+                if previous and token.start == previous[1]:
                     compound = previous[0] + word
                     if len(compound) <= 24 and _valid(compound):
                         counts[compound] += 1
@@ -70,9 +85,11 @@ def word_counts(content: str) -> dict:
                     break
             if _valid(word):
                 counts[word] += 1
+                total_words += 1
         engine = "regex-fallback"
     return {"top": [{"word": word, "count": count} for word, count in counts.most_common(10)],
-            "all": dict(counts.most_common(250)), "engine": engine, "total_words": sum(counts.values())}
+            "all": dict(counts.most_common(250)), "engine": engine, "total_words": total_words,
+            "count_version": 2}
 
 
 def _weights(document: dict) -> dict[str, float]:

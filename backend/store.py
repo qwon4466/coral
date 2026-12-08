@@ -168,6 +168,10 @@ class ArchiveStore:
                     user_confirmed INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL,
                     UNIQUE(primary_category, normalized)
                 );
+                CREATE TABLE IF NOT EXISTS category_display_names (
+                    primary_category TEXT PRIMARY KEY,
+                    display_name TEXT NOT NULL
+                );
                 CREATE TABLE IF NOT EXISTS classification_batches (
                     id INTEGER PRIMARY KEY AUTOINCREMENT, scope_json TEXT NOT NULL,
                     status TEXT NOT NULL DEFAULT 'queued', progress INTEGER NOT NULL DEFAULT 0,
@@ -360,6 +364,19 @@ class ArchiveStore:
         return [{"id": row["id"], "primary_category": row["primary_category"],
                  "name": row["name"], "aliases": json.loads(row["aliases_json"]),
                  "user_confirmed": bool(row["user_confirmed"])} for row in rows]
+
+    def rename_primary_display(self, primary: str, display_name: str) -> dict:
+        primary, display_name = primary.strip(), display_name.strip()
+        if primary not in classification.PRIMARY:
+            raise ValueError("대분류를 확인해 주세요.")
+        if not display_name or len(display_name) > 40 or any(ord(c) < 32 for c in display_name):
+            raise ValueError("이름은 1~40자로 입력해 주세요.")
+        with self.lock, self.db() as con:
+            existing = {row['primary_category']: row['display_name'] for row in con.execute('SELECT * FROM category_display_names')}
+            if any(existing.get(key, key).casefold() == display_name.casefold() for key in classification.PRIMARY if key != primary):
+                raise ValueError("다른 대분류와 같은 이름은 사용할 수 없습니다.")
+            con.execute("INSERT INTO category_display_names(primary_category,display_name) VALUES (?,?) ON CONFLICT(primary_category) DO UPDATE SET display_name=excluded.display_name", (primary, display_name))
+        return {"primary_category": primary, "display_name": display_name}
 
     @staticmethod
     def _register_category(con, primary: str, secondary: str, confirmed: bool = False) -> None:
@@ -581,13 +598,16 @@ class ArchiveStore:
             if not doc:
                 return None
             row = con.execute("SELECT * FROM document_insights WHERE document_id=?", (doc_id,)).fetchone()
+            details = json.loads(row["details_json"]) if row else {}
+            overview = (ai.extractive_overview(doc["raw_text"]) if details.get("source") == "local-rules" and doc["raw_text"].strip()
+                        else details.get("summary", ""))
             related = con.execute("""SELECT r.*,d.id AS document_id,d.title,d.original_name,d.category,
                 i.details_json FROM document_relations r JOIN documents d ON d.id=CASE WHEN r.left_id=? THEN r.right_id ELSE r.left_id END
                 LEFT JOIN document_insights i ON i.document_id=d.id
                 WHERE (r.left_id=? OR r.right_id=?) AND d.deleted_at IS NULL ORDER BY r.score DESC LIMIT 10""",
                 (doc_id, doc_id, doc_id)).fetchall()
             return {"document": self._public(doc), "status": row["status"] if row else "queued",
-                    "error": row["error"] if row else "", "details": json.loads(row["details_json"]) if row else {},
+                    "error": row["error"] if row else "", "details": details, "overview": overview,
                     "words": json.loads(row["words_json"]) if row else {},
                     "related": [{"id": item["document_id"], "title": item["title"], "original_name": item["original_name"],
                                  "category": item["category"], "topic": json.loads(item["details_json"] or "{}").get("main_topic", ""),
@@ -1017,6 +1037,7 @@ class ArchiveStore:
 
     def graph(self, topic: str = "") -> dict:
         with self.db() as con:
+            primary_labels = {row['primary_category']: row['display_name'] for row in con.execute('SELECT * FROM category_display_names')}
             all_rows = con.execute("""SELECT d.id,d.title,d.original_name,d.category,d.secondary_category,d.tertiary_category,
                 d.classification_status,d.topics_json,d.status,d.created_at,d.updated_at,i.status AS analysis_status,
                 dna.result_json AS dna_json
@@ -1068,7 +1089,7 @@ class ArchiveStore:
                 edges.append({"from": f"doc:{row['left_id']}", "to": f"doc:{row['right_id']}",
                               "type": "relation", "score": row["score"],
                               "common": json.loads(row["common_json"]), "reason": row["reason"]})
-        return {"nodes": nodes, "edges": edges, "total_documents": len(all_docs),
+        return {"nodes": nodes, "edges": edges, "primary_labels": primary_labels, "total_documents": len(all_docs),
                 "shown_documents": len(visible), "truncated": False}
 
     @staticmethod

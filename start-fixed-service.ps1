@@ -29,6 +29,10 @@ $localPackages = Join-Path $logDir 'python-packages'
 if (Test-Path -LiteralPath $localPackages) {
     $env:PYTHONPATH = if ($env:PYTHONPATH) { "$localPackages;$env:PYTHONPATH" } else { $localPackages }
 }
+$wordPackages = Join-Path $logDir 'word-python'
+if (Test-Path -LiteralPath $wordPackages) {
+    $env:PYTHONPATH = if ($env:PYTHONPATH) { "$wordPackages;$env:PYTHONPATH" } else { $wordPackages }
+}
 
 $serverReady = netstat -ano -p tcp | Select-String '^\s*TCP\s+127\.0\.0\.1:8765\s+\S+\s+LISTENING\s+\d+\s*$'
 if (-not $serverReady) {

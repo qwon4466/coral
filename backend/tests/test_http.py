@@ -73,6 +73,14 @@ class HttpTests(unittest.TestCase):
         status, _, _ = self.call('/api/mail/send', 'POST', b'{}', {'Content-Type': 'application/json'})
         self.assertEqual(status, 403)
 
+    def test_primary_display_name_is_returned_by_graph(self):
+        payload = json.dumps({'primary_category': '학업', 'display_name': '공부 바다'}).encode()
+        status, _, _ = self.call('/api/categories/display-name', 'POST', payload, {'Content-Type': 'application/json'})
+        self.assertEqual(status, 200)
+        status, body, _ = self.call('/api/graph')
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(body)['primary_labels']['학업'], '공부 바다')
+
     def test_analysis_merge_preview_download_and_saved_document_http_flow(self):
         ids = []
         for title, content in [('첫', '브랜드 캠페인 첫 번째 원문이다.'), ('둘째', '브랜드 캠페인 두 번째 원문이다.')]:

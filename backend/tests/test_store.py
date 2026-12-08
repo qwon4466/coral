@@ -5,6 +5,7 @@ import zipfile
 from pathlib import Path
 
 from backend.extract import Extracted, extract_file
+from backend import classification
 from backend.store import ArchiveStore, safe_public_url
 from backend.restore import restore
 
@@ -79,6 +80,21 @@ class ArchiveStoreTests(unittest.TestCase):
     def test_private_url_blocked(self):
         with self.assertRaises(ValueError):
             safe_public_url('http://127.0.0.1/private')
+
+    def test_primary_display_rename_preserves_categories_and_future_documents(self):
+        first = self.store.add_text('첫 자료', '강의 수업 과제 시험 학습 자료입니다.')['id']
+        self.store.process_next()
+        self.store.update_document(first, {'category': '학업'})
+        self.store.rename_primary_display('학업', '나의 공부')
+        self.assertEqual(self.store.get_document(first)['category'], '학업')
+        self.assertEqual(ArchiveStore(self.temp.name).graph()['primary_labels']['학업'], '나의 공부')
+        text = '교수 강의 수업 과제 시험 강의자료입니다.'
+        expected = classification.classify(text, [{'text': text, 'locator': '줄 1'}], self.store.list_categories())['primary_category']
+        second = self.store.add_text('새 자료', text)['id']
+        self.store.process_next()
+        self.assertEqual(self.store.get_document(second)['category'], expected)
+        with self.assertRaises(ValueError):
+            self.store.rename_primary_display('작업', '나의 공부')
 
 
 if __name__ == '__main__':

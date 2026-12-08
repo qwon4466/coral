@@ -284,6 +284,10 @@ class Handler(BaseHTTPRequestHandler):
                 body = self._request_json()
                 return self._json(store.add_category_alias(str(body.get("primary_category") or ""),
                                                            str(body.get("name") or ""), str(body.get("alias") or "")), 201)
+            if route == "/api/categories/display-name":
+                body = self._request_json()
+                return self._json(store.rename_primary_display(str(body.get("primary_category") or ""),
+                                                              str(body.get("display_name") or "")))
             if route == "/api/reefs/evolution/order":
                 body = self._request_json()
                 return self._json(store.reorder_evolution(str(body.get("category") or ""),

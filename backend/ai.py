@@ -32,10 +32,31 @@ def substantive_line(value: str) -> bool:
     return sum(char.isalnum() for char in line) >= len(line) * 0.35
 
 
+def extractive_overview(content: str) -> str:
+    """Select representative source sentences across the document without inventing text."""
+    sentences = [re.sub(r'\s+', ' ', s).strip() for s in re.split(r'(?<=[.!?。다])\s+|\n+', content or '') if substantive_line(s)]
+    if not sentences:
+        return re.sub(r'\s+', ' ', content or '').strip()[:480]
+    frequencies = Counter(word.casefold() for sentence in sentences for word in re.findall(r'[가-힣A-Za-z0-9]{2,}', sentence) if word.casefold() not in STOP)
+    chosen = []
+    sections = min(4, len(sentences))
+    for index in range(sections):
+        start, end = index * len(sentences) // sections, (index + 1) * len(sentences) // sections
+        candidates = [(pos, sentences[pos]) for pos in range(start, end) if len(sentences[pos]) <= 500]
+        if not candidates:
+            candidates = [(start, sentences[start])]
+        def score(item):
+            words = set(w.casefold() for w in re.findall(r'[가-힣A-Za-z0-9]{2,}', item[1]) if w.casefold() not in STOP)
+            return sum(min(frequencies[w], 10) for w in words) / max(len(words), 1) ** 0.5
+        position, sentence = max(candidates, key=score)
+        if sentence not in [item[1] for item in chosen]:
+            chosen.append((position, sentence[:300]))
+    return '\n\n'.join(value for _, value in sorted(chosen))[:1200]
+
+
 def fallback_metadata(title: str, content: str) -> dict:
     compact = re.sub(r"\s+", " ", content).strip()
-    sentences = [s.strip() for s in re.split(r"(?<=[.!?。다])\s+|\n+", content) if substantive_line(s)]
-    summary = " ".join(sentences[:3])[:480] or compact[:480] or f"{title} 원본이 저장되었습니다."
+    summary = extractive_overview(content) or compact[:480] or f"{title} 원본이 저장되었습니다."
     haystack = content.lower()
     scored = [(sum(haystack.count(word.lower()) for word in words), category) for category, words in CATEGORY_WORDS.items()]
     tags = [category for score, category in sorted(scored, reverse=True) if score > 0][:4]
