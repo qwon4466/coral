@@ -91,8 +91,8 @@ test('saved reef and colony slots remain fixed across refresh, growth and filter
   const after = buildReefLayout(next, '', before.anchors)
   for (const oldReef of before.reefs) {
     const newReef = after.reefs.find(reef => reef.node.id === oldReef.node.id)
-    assert.deepEqual([newReef.baseX, newReef.baseY, newReef.color],
-      [oldReef.baseX, oldReef.baseY, oldReef.color])
+    assert.deepEqual([newReef.col, newReef.row, newReef.color],
+      [oldReef.col, oldReef.row, oldReef.color])
     assert.deepEqual(new Set(oldReef.branches.map(item => item.node.id)),
       new Set(newReef.branches.filter(item => oldReef.branches.some(old => old.node.id === item.node.id)).map(item => item.node.id)))
   }
@@ -100,8 +100,27 @@ test('saved reef and colony slots remain fixed across refresh, growth and filter
   const filtered = buildReefLayout(next, { kind: 'reef', value: 'topic:work:PRISM' }, after.anchors)
   assert.equal(filtered.reefs.length, 1)
   assert.deepEqual([filtered.reefs[0].baseX, filtered.reefs[0].baseY],
-    [before.reefs.find(reef => reef.node.label === 'PRISM').baseX,
-      before.reefs.find(reef => reef.node.label === 'PRISM').baseY])
+    [after.reefs.find(reef => reef.node.label === 'PRISM').baseX,
+      after.reefs.find(reef => reef.node.label === 'PRISM').baseY])
+})
+
+test('neighboring reefs keep a consistent 5 cm reference gap as documents grow', () => {
+  const nodes = [
+    { id: 'a', type: 'topic', label: '보안', primary_category: '학업' },
+    { id: 'b', type: 'topic', label: '프로그래밍', primary_category: '학업' },
+    ...Array.from({ length: 4 }, (_, i) => ({ id: `doc:${i}`, document_id: i + 1, type: 'document', tertiary_category: '강의자료' })),
+  ]
+  const graph = { nodes, edges: [
+    { from: 'doc:0', to: 'a', type: 'membership' },
+    ...[1, 2, 3].map(i => ({ from: `doc:${i}`, to: 'b', type: 'membership' })),
+  ] }
+  const layout = buildReefLayout(graph)
+  const [left, right] = [...layout.reefs].sort((a, b) => a.baseX - b.baseX)
+  const gap = (right.baseX - right.halfWidth) - (left.baseX + left.halfWidth)
+  assert.ok(Math.abs(gap - 96 / 2.54 * 5) < 0.001)
+  assert.ok(right.branches.every(branch => branch.x - 85 > left.baseX + left.halfWidth))
+  const filtered = buildReefLayout(graph, { kind: 'reef', value: 'b' }, layout.anchors)
+  assert.equal(filtered.reefs[0].baseX, right.baseX)
 })
 
 test('one primary category groups multiple course reefs and their documents', () => {
